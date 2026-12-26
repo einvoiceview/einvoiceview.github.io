@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.7845509">
+
+  <!--
+    The site as a project in Visual Studio. The project system reads package.json; what the
+    commands do is defined there, not here.
+
+    Build      installs the npm packages when package.json changed, then runs the type check,
+               so that type errors show up in the Error List.
+    Start      runs the development server (npm run dev) on http://localhost:5173.
+    Publish    runs the production build into dist\.
+  -->
+  <PropertyGroup>
+    <BuildCommand>npm run type-check</BuildCommand>
+    <StartupCommand>npm run dev</StartupCommand>
+    <PublishCommand>npm run build</PublishCommand>
+    <BuildOutputFolder>$(MSBuildProjectDirectory)\dist</BuildOutputFolder>
+    <JavaScriptTestRoot>tests\</JavaScriptTestRoot>
+    <JavaScriptTestFramework>Vitest</JavaScriptTestFramework>
+  </PropertyGroup>
+
+  <!--
+    An older Node.js on the PATH brings an older npm, and that one rewrites package-lock.json in
+    its own format. The build stops before it gets that far.
+  -->
+  <Target Name="CheckNodeVersion" BeforeTargets="RunNpmInstall;CoreCompile">
+    <Exec Command="node -e &quot;process.exit(Number(process.versions.node.split('.')[0]) &gt;= 24 ? 0 : 1)&quot;" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="NodeVersionCheck" />
+    </Exec>
+    <Error Condition="'$(NodeVersionCheck)' != '0'" Text="einvoiceview needs Node.js 24.15 or newer on the PATH. Install the current LTS from https://nodejs.org/ and restart Visual Studio." />
+  </Target>
+
+</Project>
