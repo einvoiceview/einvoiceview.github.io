@@ -7,6 +7,7 @@ import DetectionSummary from './components/DetectionSummary.vue'
 import DropZone from './components/DropZone.vue'
 import EntryList from './components/EntryList.vue'
 import InvoiceView from './components/invoice/InvoiceView.vue'
+import OrderView from './components/invoice/OrderView.vue'
 import XmlOutline from './components/XmlOutline.vue'
 import XmlSource from './components/XmlSource.vue'
 import { LoadError, loadFile, type LoadedEntry, type LoadedFile } from './core/load.ts'
@@ -62,7 +63,8 @@ async function open(input: File): Promise<void> {
 // A document that the viewer can lay out is shown that way first, any other as its outline.
 function select(index: number): void {
 	selected.value = index
-	view.value = file.value?.entries[index]?.invoice ? 'document' : 'outline'
+	const target = file.value?.entries[index]
+	view.value = target?.invoice || target?.order ? 'document' : 'outline'
 }
 
 function download(target: LoadedEntry): void {
@@ -151,7 +153,7 @@ onBeforeUnmount(() => {
 
 				<div class="tabs" role="tablist">
 					<button
-						v-if="entry.invoice"
+						v-if="entry.invoice || entry.order"
 						type="button"
 						role="tab"
 						class="tab"
@@ -184,6 +186,12 @@ onBeforeUnmount(() => {
 					v-if="view === 'document' && entry.invoice"
 					:key="`document-${selected}`"
 					:invoice="entry.invoice"
+					:detection="entry.detection"
+				/>
+				<OrderView
+					v-else-if="view === 'document' && entry.order"
+					:key="`order-${selected}`"
+					:order="entry.order"
 					:detection="entry.detection"
 				/>
 				<XmlOutline v-else-if="view === 'outline'" :key="`outline-${selected}`" :xml="entry.xml.document" />

@@ -5,23 +5,15 @@
 // which name, and which business term of EN 16931 (BT or BG number) each of them is. The Vue
 // components only lay these lists out. Fields without a value are left out.
 
-import type { AllowanceCharge, Amount, Invoice, InvoiceLine, Party } from '../core/invoice/model.ts'
+import type { Invoice, Party } from '../core/invoice/model.ts'
 import type { Format } from './formatting.ts'
-import type { InvoiceTexts, LabelKey } from './invoice-texts.ts'
+import type { InvoiceTexts } from './invoice-texts.ts'
+import { createSharedFields, type AllowanceRow, type Field, type LineRow, type TotalRow, type VatRow } from './shared-fields.ts'
 
-export interface Field {
-	label: string
-	/** The number of the business term or group in EN 16931, such as "BT-1". */
-	term: string
-	value: string
-}
+export type { AllowanceRow, Field, LineRow, TotalRow, VatRow }
 
-export interface TotalRow extends Field {
-	/** The amount the invoice comes down to. */
-	final: boolean
-}
-
-export type PartyRole = 'seller' | 'buyer' | 'payee' | 'taxRepresentative'
+/** "unnumbered" is a party of a document that EN 16931 does not describe, such as an order. */
+export type PartyRole = 'seller' | 'buyer' | 'payee' | 'taxRepresentative' | 'unnumbered'
 
 type PartyField =
 	| 'name'
@@ -37,8 +29,23 @@ type PartyField =
 	| 'phone'
 	| 'email'
 
-// The same kind of information has its own term number for each party. An empty entry is a field
-// that EN 16931 does not have for that party; if a file carries it anyway, it is shown unnumbered.
+const NO_TERMS: Record<PartyField, string> = {
+	name: '',
+	tradingName: '',
+	identifier: '',
+	legalRegistration: '',
+	vatId: '',
+	taxRegistration: '',
+	legalInfo: '',
+	electronicAddress: '',
+	address: '',
+	contact: '',
+	phone: '',
+	email: '',
+}
+
+// The same kind of information has its own term number for each party. A field that EN 16931
+// does not have for a party is shown unnumbered if a file carries it anyway.
 const PARTY_TERMS: Record<PartyRole, Record<PartyField, string>> = {
 	seller: {
 		name: 'BT-27',
@@ -55,95 +62,89 @@ const PARTY_TERMS: Record<PartyRole, Record<PartyField, string>> = {
 		email: 'BT-43',
 	},
 	buyer: {
+		...NO_TERMS,
 		name: 'BT-44',
 		tradingName: 'BT-45',
 		identifier: 'BT-46',
 		legalRegistration: 'BT-47',
 		vatId: 'BT-48',
-		taxRegistration: '',
-		legalInfo: '',
 		electronicAddress: 'BT-49',
 		address: 'BG-8',
 		contact: 'BT-56',
 		phone: 'BT-57',
 		email: 'BT-58',
 	},
-	payee: {
-		name: 'BT-59',
-		tradingName: '',
-		identifier: 'BT-60',
-		legalRegistration: 'BT-61',
-		vatId: '',
-		taxRegistration: '',
-		legalInfo: '',
-		electronicAddress: '',
-		address: '',
-		contact: '',
-		phone: '',
-		email: '',
-	},
-	taxRepresentative: {
-		name: 'BT-62',
-		tradingName: '',
-		identifier: '',
-		legalRegistration: '',
-		vatId: 'BT-63',
-		taxRegistration: '',
-		legalInfo: '',
-		electronicAddress: '',
-		address: 'BG-12',
-		contact: '',
-		phone: '',
-		email: '',
-	},
+	payee: { ...NO_TERMS, name: 'BT-59', identifier: 'BT-60', legalRegistration: 'BT-61' },
+	taxRepresentative: { ...NO_TERMS, name: 'BT-62', vatId: 'BT-63', address: 'BG-12' },
+	unnumbered: NO_TERMS,
 }
 
-export interface InvoicePresenter {
+/** What is shown of a party below its name and address. The same for every kind of document. */
+export interface PartyPresenter {
+	partyTerm(role: PartyRole, field: 'name' | 'address'): string
+	partyFields(party: Party, role: PartyRole): Field[]
+}
+
+export interface InvoicePresenter extends PartyPresenter {
 	/** "Rechnung", "Gutschrift" and so on, from the type code. Null for a code without a name here. */
 	typeLabel(invoice: Invoice): string | null
 	/** The three things a reader looks for first: date, due date, amount due. */
 	keyFacts(invoice: Invoice): Field[]
 	detailFields(invoice: Invoice): Field[]
-	partyTerm(role: PartyRole, field: 'name' | 'address'): string
-	partyFields(party: Party, role: PartyRole): Field[]
 	paymentFields(invoice: Invoice): Field[]
 	deliveryFields(invoice: Invoice): Field[]
+	lineRows(invoice: Invoice): LineRow[]
+	allowanceRows(invoice: Invoice): AllowanceRow[]
+	vatRows(invoice: Invoice): VatRow[]
 	totalRows(invoice: Invoice): TotalRow[]
-	lineDetailFields(line: InvoiceLine): Field[]
-	/** "19 %", or "0 %, Steuerbefreit" for a category other than the standard rate. */
-	vatText(category: string | null, rate: string | null): string
-	vatCategory(category: string | null): string
-	/** "je 100 Stück" when a price is not for one unit, and list price and discount if given. */
-	priceNotes(line: InvoiceLine): string[]
-	/** One line of text for an allowance or charge on an invoice line. */
-	allowanceChargeText(entry: AllowanceCharge): string
-	allowanceChargeTerm(entry: AllowanceCharge, level: 'document' | 'line'): string
+}
+
+export function createPartyPresenter(texts: InvoiceTexts, format: Format): PartyPresenter {
+	const { add } = createSharedFields(texts, format)
+	return {
+		partyTerm: (role, field) => PARTY_TERMS[role][field],
+
+		partyFields(party, role) {
+			const terms = PARTY_TERMS[role]
+			const fields: Field[] = []
+			// the trading name only where it adds something to the name above it
+			add(fields, 'partyTradingName', terms.tradingName, party.tradingName === party.name ? null : party.tradingName)
+			add(fields, 'partyVatId', terms.vatId, party.vatId)
+			add(fields, 'partyTaxRegistration', terms.taxRegistration, party.taxRegistration)
+			// some systems write the VAT number again as the registration number
+			add(
+				fields,
+				'partyLegalRegistration',
+				terms.legalRegistration,
+				party.legalRegistration && party.legalRegistration.value !== party.vatId
+					? format.identifier(party.legalRegistration)
+					: null,
+			)
+			for (const identifier of party.identifiers) {
+				add(fields, 'partyIdentifier', terms.identifier, format.identifier(identifier))
+			}
+			add(
+				fields,
+				'partyElectronicAddress',
+				terms.electronicAddress,
+				party.electronicAddress ? format.identifier(party.electronicAddress) : null,
+			)
+			add(fields, 'partyContact', terms.contact, party.contact?.name)
+			add(fields, 'partyPhone', terms.phone, party.contact?.phone)
+			add(fields, 'partyEmail', terms.email, party.contact?.email)
+			add(fields, 'partyLegalInfo', terms.legalInfo, party.legalInfo)
+			return fields
+		},
+	}
 }
 
 export function createPresenter(texts: InvoiceTexts, format: Format): InvoicePresenter {
-	const label = (key: LabelKey): string => texts.labels[key]
-
-	const add = (fields: Field[], key: LabelKey, term: string, value: string | null | undefined): void => {
-		if (value !== null && value !== undefined && value !== '') {
-			fields.push({ label: label(key), term, value })
-		}
-	}
-	const money = (amount: Amount | null): string | null => (amount === null ? null : format.amount(amount))
-	const date = (value: string | null): string | null => (value === null ? null : format.date(value))
-
-	const vatCategory = (category: string | null): string =>
-		category === null ? '' : (texts.vatCategories[category] ?? category)
-
-	const vatText = (category: string | null, rate: string | null): string =>
-		[
-			rate === null ? null : format.percent(rate),
-			// the standard rate needs no name beside its percentage
-			category === null || category === 'S' ? null : vatCategory(category),
-		]
-			.filter(Boolean)
-			.join(', ')
+	const shared = createSharedFields(texts, format)
+	const { add, money, date } = shared
 
 	return {
+		...createPartyPresenter(texts, format),
+
 		typeLabel: (invoice) => (invoice.typeCode === null ? null : (texts.typeCodes[invoice.typeCode] ?? null)),
 
 		keyFacts(invoice) {
@@ -177,37 +178,6 @@ export function createPresenter(texts: InvoiceTexts, format: Format): InvoicePre
 			add(fields, 'taxCurrency', 'BT-6', invoice.taxCurrency)
 			add(fields, 'taxPointDate', 'BT-7', date(invoice.taxPointDate))
 			add(fields, 'taxPointDateCode', 'BT-8', invoice.taxPointDateCode)
-			return fields
-		},
-
-		partyTerm: (role, field) => PARTY_TERMS[role][field],
-
-		partyFields(party, role) {
-			const terms = PARTY_TERMS[role]
-			const fields: Field[] = []
-			// the trading name only where it adds something to the name above it
-			add(fields, 'partyTradingName', terms.tradingName, party.tradingName === party.name ? null : party.tradingName)
-			add(fields, 'partyVatId', terms.vatId, party.vatId)
-			add(fields, 'partyTaxRegistration', terms.taxRegistration, party.taxRegistration)
-			add(
-				fields,
-				'partyLegalRegistration',
-				terms.legalRegistration,
-				party.legalRegistration ? format.identifier(party.legalRegistration) : null,
-			)
-			for (const identifier of party.identifiers) {
-				add(fields, 'partyIdentifier', terms.identifier, format.identifier(identifier))
-			}
-			add(
-				fields,
-				'partyElectronicAddress',
-				terms.electronicAddress,
-				party.electronicAddress ? format.identifier(party.electronicAddress) : null,
-			)
-			add(fields, 'partyContact', terms.contact, party.contact?.name)
-			add(fields, 'partyPhone', terms.phone, party.contact?.phone)
-			add(fields, 'partyEmail', terms.email, party.contact?.email)
-			add(fields, 'partyLegalInfo', terms.legalInfo, party.legalInfo)
 			return fields
 		},
 
@@ -251,68 +221,20 @@ export function createPresenter(texts: InvoiceTexts, format: Format): InvoicePre
 			return fields
 		},
 
-		totalRows(invoice) {
-			const totals = invoice.totals
-			const fields: Field[] = []
-			add(fields, 'totalLineNet', 'BT-106', money(totals.lineNet))
-			add(fields, 'totalAllowances', 'BT-107', money(totals.allowances))
-			add(fields, 'totalCharges', 'BT-108', money(totals.charges))
-			add(fields, 'totalNet', 'BT-109', money(totals.net))
-			add(fields, 'totalVat', 'BT-110', money(totals.vat))
-			add(fields, 'totalVatTaxCurrency', 'BT-111', money(totals.vatInTaxCurrency))
-			add(fields, 'totalGross', 'BT-112', money(totals.gross))
-			add(fields, 'totalPaid', 'BT-113', money(totals.paid))
-			add(fields, 'totalRounding', 'BT-114', money(totals.rounding))
-			add(fields, 'totalDue', 'BT-115', money(totals.due))
-			return fields.map((field) => ({ ...field, final: field.term === 'BT-115' }))
+		lineRows(invoice) {
+			return invoice.lines.map((line) => {
+				const details = shared.itemFields(line, true)
+				add(details, 'linePeriod', 'BG-26', line.period ? format.period(line.period) : null)
+				add(details, 'lineOrderReference', 'BT-132', line.orderLineReference)
+				add(details, 'lineAccountingReference', 'BT-133', line.accountingReference)
+				add(details, 'lineObject', 'BT-128', line.objectId ? format.identifier(line.objectId) : null)
+				add(details, 'lineNote', 'BT-127', line.note)
+				return shared.lineRow(line, details, true)
+			})
 		},
 
-		lineDetailFields(line) {
-			const fields: Field[] = []
-			add(fields, 'itemSellerId', 'BT-155', line.sellerItemId)
-			add(fields, 'itemBuyerId', 'BT-156', line.buyerItemId)
-			add(fields, 'itemStandardId', 'BT-157', line.standardItemId ? format.identifier(line.standardItemId) : null)
-			for (const classification of line.classifications) {
-				add(fields, 'itemClassification', 'BT-158', format.identifier(classification))
-			}
-			add(fields, 'itemOrigin', 'BT-159', line.originCountry ? format.country(line.originCountry) : null)
-			for (const attribute of line.attributes) {
-				fields.push({ label: attribute.name || label('itemAttribute'), term: 'BG-32', value: attribute.value })
-			}
-			add(fields, 'linePeriod', 'BG-26', line.period ? format.period(line.period) : null)
-			add(fields, 'lineOrderReference', 'BT-132', line.orderLineReference)
-			add(fields, 'lineAccountingReference', 'BT-133', line.accountingReference)
-			add(fields, 'lineObject', 'BT-128', line.objectId ? format.identifier(line.objectId) : null)
-			add(fields, 'lineNote', 'BT-127', line.note)
-			return fields
-		},
-
-		vatText,
-		vatCategory,
-
-		priceNotes(line) {
-			const notes: string[] = []
-			const base = line.priceBaseQuantity
-			if (base && Number(base.value) !== 1) {
-				notes.push(`${label('priceBase')} ${format.quantity(base)}`)
-			}
-			if (line.grossPrice) notes.push(`${label('grossPrice')} ${format.amount(line.grossPrice)}`)
-			if (line.priceDiscount) notes.push(`${label('priceDiscount')} ${format.amount(line.priceDiscount)}`)
-			return notes
-		},
-
-		allowanceChargeText(entry) {
-			const what = [
-				label(entry.charge ? 'charge' : 'allowance'),
-				entry.reason ?? entry.reasonCode,
-				entry.percentage === null ? null : format.percent(entry.percentage),
-			]
-				.filter(Boolean)
-				.join(', ')
-			return entry.amount ? `${what}: ${format.amount(entry.amount)}` : what
-		},
-
-		allowanceChargeTerm: (entry, level) =>
-			level === 'document' ? (entry.charge ? 'BG-21' : 'BG-20') : entry.charge ? 'BG-28' : 'BG-27',
+		allowanceRows: (invoice) => shared.allowanceRows(invoice.allowancesCharges, true),
+		vatRows: (invoice) => shared.vatRows(invoice.vatBreakdown),
+		totalRows: (invoice) => shared.totalRows(invoice.totals, true, 'totalDue'),
 	}
 }

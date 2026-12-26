@@ -222,12 +222,30 @@ describe('the invoice view', () => {
 		expect(rows.filter((row) => row.final).map((row) => row.term)).toEqual(['BT-115'])
 	})
 
-	it('describes VAT, units and allowances in words', () => {
-		expect(presenter.vatText('S', '19')).toBe('19 %')
-		expect(presenter.vatText('E', '0')).toBe('0 %, Steuerbefreit')
-		expect(format.quantity({ value: '2', unit: 'HUR' })).toBe('2 Std.')
+	it('writes the lines out as rows of text', () => {
+		const rows = presenter.lineRows(invoice)
+		expect(rows[0]).toMatchObject({ id: '1', name: 'Beratung', description: 'Beratung vor Ort', quantity: '2 Std.', vat: '19 %' })
+		expect(plain(rows[0]!.price)).toBe('80,00 €')
+		expect(plain(rows[0]!.amount)).toBe('150,00 €')
+		expect(rows[0]!.adjustments.map((entry) => [plain(entry.text), entry.term])).toEqual([['Nachlass, Rabatt: 10,00 €', 'BG-27']])
+		expect(rows[1]!.details.map((field) => [field.term, field.value])).toEqual([
+			['BT-155', 'H-7'],
+			['BT-156', 'KH-7'],
+			['BT-157', '4012345678901 (0160)'],
+			['BT-158', '22110000 (STI)'],
+			['BT-159', 'Deutschland'],
+			['BG-32', 'fest'],
+			['BT-132', '3'],
+			['BT-127', 'Lieferung per Post'],
+		])
+	})
+
+	it('describes VAT, allowances, units and addresses in words', () => {
+		const exempt = { ...invoice, vatBreakdown: [{ ...invoice.vatBreakdown[0]!, category: 'E', rate: '0', exemptionReason: 'Kleinunternehmer' }] }
+		expect(presenter.vatRows(exempt)[0]).toMatchObject({ category: 'Steuerbefreit', rate: '0 %', exemption: 'Kleinunternehmer' })
+		expect(presenter.allowanceRows(invoice)[0]).toMatchObject({ kind: 'Nachlass', term: 'BG-20', reason: 'Treuerabatt', percent: '5 %', vat: '19 %' })
 		expect(format.quantity({ value: '5', unit: 'ZZ' })).toBe('5 ZZ')
-		expect(plain(presenter.allowanceChargeText(invoice.lines[0]!.allowancesCharges[0]!))).toBe('Nachlass, Rabatt: 10,00 €')
+		expect(format.period({ start: '2026-11-10', end: '2026-11-10' })).toBe('10.11.2026')
 		expect(format.addressLines(invoice.seller!.address!)).toEqual(['Musterweg 1', 'Hof 2', '12345 Musterstadt', 'Deutschland'])
 	})
 })

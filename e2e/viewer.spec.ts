@@ -5,6 +5,7 @@ import { Buffer } from 'node:buffer'
 import { expect, test, type Page } from '@playwright/test'
 import { buildPdf } from '../tests/helpers/pdf.ts'
 import { pairedUblInvoice } from '../tests/helpers/invoices.ts'
+import { fullUblOrder } from '../tests/helpers/orders.ts'
 import { ciiInvoice, ublOrder } from '../tests/helpers/samples.ts'
 
 // Everything the browser complains about: script errors and refusals by the site's own policy.
@@ -80,7 +81,7 @@ test('a PDF lists every embedded file and shows the order among them', async ({ 
 
 	const pdf = buildPdf(
 		[
-			{ name: 'A-2026-0042_ubl_bis3.xml', content: ublOrder() },
+			{ name: 'A-2026-0042_ubl_bis3.xml', content: fullUblOrder },
 			{ name: 'A-2026-0042.txt', content: 'plain text' },
 		],
 		{ nestedNameTree: true },
@@ -98,6 +99,20 @@ test('a PDF lists every embedded file and shows the order among them', async ({ 
 
 	// the order is shown at once, although it is the second file and has no standard name
 	await expect(page.locator('.summary-kind')).toHaveText('Bestellung')
+
+	// and it is laid out as a document, like an invoice
+	const order = page.locator('.doc')
+	await expect(order.locator('.doc-type')).toHaveText('Bestellung')
+	await expect(order.locator('.doc-number')).toHaveText('A-2026-0042')
+	await expect(order.locator('.doc-facts')).toContainText('31.12.2026')
+	await expect(order.locator('.party-name')).toHaveText(['Beispiel Lieferant GmbH', 'Muster Kunde AG'])
+	await expect(order.locator('.line-name')).toHaveText(['Beispielartikel', 'Montage'])
+	await expect(order.locator('.line-adjustment').first()).toContainText('Nachlass, Rabatt')
+	await expect(order.locator('.total-final')).toContainText(/321,30\s€/)
+	// an order has no term numbers, so there is nothing to switch on
+	await expect(order.getByLabel('Feldnummern anzeigen')).toHaveCount(0)
+
+	await page.getByRole('tab', { name: 'Gliederung' }).click()
 	await expect(page.locator('.outline-tree')).toContainText('Beispielartikel')
 
 	const download = page.waitForEvent('download')

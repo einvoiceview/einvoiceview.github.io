@@ -74,6 +74,21 @@ function invoiceGaps(shown: string, entry: LoadedEntry): void {
 	if (missing.length > 0) note('invoice read with gaps', `${shown}: no ${missing.join(', ')}`)
 }
 
+function orderGaps(shown: string, entry: LoadedEntry): void {
+	const order = entry.order
+	if (!order || !entry.detection) return
+	const missing = [
+		order.number === null && 'number',
+		order.issueDate === null && 'date',
+		!order.seller?.name && 'seller',
+		!order.buyer?.name && 'buyer',
+		order.lines.length === 0 && 'lines',
+	].filter(Boolean)
+	const found = missing.length === 0 ? 'with number, date, parties and lines' : `without ${missing.join(', ')}`
+	count(`order in ${entry.detection.syntax} read ${found}`)
+	if (missing.length > 0) note('order read with gaps', `${shown}: no ${missing.join(', ')}`)
+}
+
 const getPdfJs = () => Promise.resolve(pdfjs)
 
 for (const folder of folders) {
@@ -88,11 +103,13 @@ for (const folder of folders) {
 				const known = main.detection !== null && main.detection.kind !== 'unknown'
 				count(`  in PDF: ${describe(main)}`)
 				invoiceGaps(shown, main)
+				orderGaps(shown, main)
 				if (!known) note('PDF whose embedded files hold no known document', `${shown}: ${file.entries.map((entry) => entry.name).join(', ')}`)
 			} else {
 				const entry = file.entries[0]!
 				count(`XML file: ${describe(entry)}`)
 				invoiceGaps(shown, entry)
+				orderGaps(shown, entry)
 				if (!entry.detection) note('malformed XML file', `${shown}: ${entry.xml?.error ?? ''}`)
 			}
 		} catch (error) {

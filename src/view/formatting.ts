@@ -104,6 +104,7 @@ export function createFormat(locale: string, texts: FormatTexts): Format {
 		percent: (value) => formatPercent(value, locale),
 		date,
 		period: (period) => {
+			if (period.start !== null && period.start === period.end) return date(period.start)
 			if (period.start !== null && period.end !== null) return texts.periodRange(date(period.start), date(period.end))
 			if (period.start !== null) return texts.periodFrom(date(period.start))
 			return period.end !== null ? texts.periodUntil(date(period.end)) : ''

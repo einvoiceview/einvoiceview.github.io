@@ -153,16 +153,13 @@ export interface ItemAttribute {
 	value: string
 }
 
-/** BG-25 */
-export interface InvoiceLine {
+/** What a line of an invoice and a line of an order have in common: the item, its price, the amount. */
+export interface LineItem {
 	id: string | null
 	note: string | null
-	objectId: Identifier | null
 	quantity: Quantity | null
 	netAmount: Amount | null
-	orderLineReference: string | null
 	accountingReference: string | null
-	period: Period | null
 	allowancesCharges: AllowanceCharge[]
 	netPrice: Amount | null
 	priceDiscount: Amount | null
@@ -178,6 +175,13 @@ export interface InvoiceLine {
 	classifications: Identifier[]
 	originCountry: string | null
 	attributes: ItemAttribute[]
+}
+
+/** BG-25 */
+export interface InvoiceLine extends LineItem {
+	objectId: Identifier | null
+	orderLineReference: string | null
+	period: Period | null
 }
 
 export interface Invoice {

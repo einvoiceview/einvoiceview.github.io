@@ -4,6 +4,7 @@
 import { contentKind } from './bytes.ts'
 import { detect, type Detection } from './detect.ts'
 import { parseInvoice, type Invoice } from './invoice/index.ts'
+import { parseOrder, type Order } from './order/index.ts'
 import { PdfReadError, readPdfAttachments, type PdfJs } from './pdf.ts'
 import { parseXml, type ParsedXml } from './xml.ts'
 
@@ -17,6 +18,8 @@ export interface LoadedEntry {
 	detection: Detection | null
 	/** The document read as an invoice. Null for every other kind of document. */
 	invoice: Invoice | null
+	/** The document read as an order. Null for every other kind of document. */
+	order: Order | null
 }
 
 export interface LoadedFile {
@@ -42,12 +45,13 @@ export class LoadError extends Error {
 
 function toEntry(name: string, description: string, bytes: Uint8Array): LoadedEntry {
 	if (contentKind(bytes) !== 'xml') {
-		return { name, description, bytes, xml: null, detection: null, invoice: null }
+		return { name, description, bytes, xml: null, detection: null, invoice: null, order: null }
 	}
 	const xml = parseXml(bytes)
 	const detection = xml.document ? detect(xml.document) : null
 	const invoice = xml.document && detection ? parseInvoice(xml.document, detection) : null
-	return { name, description, bytes, xml, detection, invoice }
+	const order = xml.document && detection ? parseOrder(xml.document, detection) : null
+	return { name, description, bytes, xml, detection, invoice, order }
 }
 
 // The first document of a known type, else the first XML file, else the first file.

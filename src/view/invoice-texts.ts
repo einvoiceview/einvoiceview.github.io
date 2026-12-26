@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Alexander Graef
 
-// The words of the invoice view in German and English: the names of the fields and the meaning
-// of the codes an invoice uses for document types, units, VAT categories and means of payment.
-// A code that is not listed here is shown as the code itself.
+// The words of the document views in German and English: the names of the fields of an invoice
+// and of an order, and the meaning of the codes they use for document types, units, VAT
+// categories, means of payment and reasons for allowances. A code that is not listed here is
+// shown as the code itself.
 
 import type { FormatTexts } from './formatting.ts'
 
@@ -129,6 +130,25 @@ const de = {
 	attachmentDescription: 'Beschreibung',
 	attachmentLocation: 'Fundort',
 	attachmentFile: 'Datei',
+
+	orderDetails: 'Angaben zur Bestellung',
+	orderDate: 'Bestelldatum',
+	validUntil: 'Gültig bis',
+	requestedDelivery: 'Gewünschter Liefertermin',
+	orderTotal: 'Gesamtbetrag',
+	orderPayable: 'Voraussichtlicher Zahlbetrag',
+	customerReference: 'Kundenreferenz',
+	sellerOrderReference: 'Auftragsnummer des Verkäufers',
+	quotationReference: 'Angebotsnummer',
+	referencedOrder: 'Bezug auf Bestellung',
+	originatorReference: 'Bedarfsmeldung',
+	originator: 'Bedarfsträger',
+	invoicee: 'Rechnungsempfänger',
+	deliveryTerms: 'Lieferbedingungen',
+	lineDelivery: 'Liefertermin',
+	partialDelivery: 'Teillieferung',
+	allowed: 'erlaubt',
+	notAllowed: 'nicht erlaubt',
 }
 
 export type LabelKey = keyof typeof de
@@ -255,6 +275,25 @@ const en: Record<LabelKey, string> = {
 	attachmentDescription: 'Description',
 	attachmentLocation: 'Location',
 	attachmentFile: 'File',
+
+	orderDetails: 'Order details',
+	orderDate: 'Order date',
+	validUntil: 'Valid until',
+	requestedDelivery: 'Requested delivery',
+	orderTotal: 'Total',
+	orderPayable: 'Expected amount payable',
+	customerReference: 'Customer reference',
+	sellerOrderReference: 'Seller order number',
+	quotationReference: 'Quotation number',
+	referencedOrder: 'Referenced order',
+	originatorReference: 'Requisition',
+	originator: 'Originator',
+	invoicee: 'Invoicee',
+	deliveryTerms: 'Delivery terms',
+	lineDelivery: 'Delivery',
+	partialDelivery: 'Partial delivery',
+	allowed: 'allowed',
+	notAllowed: 'not allowed',
 }
 
 export interface InvoiceTexts extends FormatTexts {
@@ -265,6 +304,10 @@ export interface InvoiceTexts extends FormatTexts {
 	vatCategories: Record<string, string>
 	/** UNTDID 4461 */
 	paymentMeans: Record<string, string>
+	/** UNTDID 1001, the codes for orders. */
+	orderTypeCodes: Record<string, string>
+	/** UNCL 5189 and UNCL 7161: why an allowance is granted or a charge is made. */
+	adjustmentReasons: Record<string, string>
 }
 
 const deTexts: InvoiceTexts = {
@@ -345,6 +388,24 @@ const deTexts: InvoiceTexts = {
 		'59': 'SEPA-Lastschrift',
 		'68': 'Online-Zahlungsdienst',
 		'97': 'Verrechnung zwischen Geschäftspartnern',
+	},
+	orderTypeCodes: {
+		'220': 'Bestellung',
+		'221': 'Rahmenbestellung',
+		'224': 'Eilbestellung',
+		'226': 'Abrufbestellung',
+		'227': 'Konsignationsbestellung',
+		'230': 'Bestelländerung',
+		'231': 'Bestellantwort',
+	},
+	adjustmentReasons: {
+		'64': 'Sondervereinbarung',
+		'95': 'Rabatt',
+		'100': 'Sonderrabatt',
+		'104': 'Standardrabatt',
+		ABL: 'Zusätzliche Verpackung',
+		FC: 'Fracht',
+		PC: 'Verpackung',
 	},
 	periodRange: (start, end) => `${start} bis ${end}`,
 	periodFrom: (start) => `ab ${start}`,
@@ -429,6 +490,24 @@ const enTexts: InvoiceTexts = {
 		'59': 'SEPA direct debit',
 		'68': 'Online payment service',
 		'97': 'Clearing between partners',
+	},
+	orderTypeCodes: {
+		'220': 'Order',
+		'221': 'Blanket order',
+		'224': 'Rush order',
+		'226': 'Call-off order',
+		'227': 'Consignment order',
+		'230': 'Order change',
+		'231': 'Order response',
+	},
+	adjustmentReasons: {
+		'64': 'Special agreement',
+		'95': 'Discount',
+		'100': 'Special rebate',
+		'104': 'Standard discount',
+		ABL: 'Additional packaging',
+		FC: 'Freight',
+		PC: 'Packing',
 	},
 	periodRange: (start, end) => `${start} to ${end}`,
 	periodFrom: (start) => `from ${start}`,

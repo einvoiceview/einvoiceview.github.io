@@ -20,9 +20,12 @@ What it does today:
 - shows an invoice or credit note as a document to read: parties, lines, totals, VAT, payment and
   attachments, the same for ZUGFeRD, Factur-X and XRechnung in either syntax. On request it shows
   the number of the EN 16931 business term beside each field
+- shows an order the same way: the UBL order of Peppol BIS, as ERP systems embed it in their
+  quotation and order PDFs, and Order-X
 - shows any XML document as an outline of labelled values and as formatted XML
 
-What comes next is the same document view for orders.
+What comes next are the other documents of the Peppol order family: order response, despatch
+advice, catalogue.
 
 The interface is in German (`/`) and English (`/en/`).
 
