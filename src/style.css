@@ -451,12 +451,316 @@ summary:focus-visible {
 	color: var(--code-value);
 }
 
+/* The invoice as a document */
+
+.doc {
+	margin: 0.75rem 0;
+	padding: 1.5rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
+.doc-tools {
+	display: flex;
+	justify-content: flex-end;
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+
+.check {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	cursor: pointer;
+}
+
+.term {
+	display: inline-block;
+	margin-left: 0.4rem;
+	padding: 0 0.35rem;
+	border: 1px solid var(--border);
+	border-radius: 0.25rem;
+	color: var(--muted);
+	font-size: 0.7rem;
+	font-weight: 400;
+	font-style: normal;
+	line-height: 1.5;
+	white-space: nowrap;
+	vertical-align: middle;
+}
+
+.doc-head {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: flex-end;
+	gap: 1rem 2rem;
+	padding-bottom: 1.25rem;
+	border-bottom: 2px solid var(--text);
+}
+
+.doc-head p {
+	margin: 0;
+}
+
+.doc-type {
+	color: var(--muted);
+	font-size: 1rem;
+}
+
+.doc-number {
+	font-size: 1.7rem;
+	font-weight: 600;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+
+.fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	gap: 0.6rem 1.5rem;
+	margin: 0;
+}
+
+.field dt {
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+
+.field dd {
+	margin: 0;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.doc-facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 2rem;
+}
+
+.doc-facts .field dd {
+	font-size: 1.1rem;
+	font-weight: 600;
+}
+
+.fields-compact {
+	grid-template-columns: 1fr;
+	gap: 0.15rem;
+	margin-top: 0.6rem;
+	font-size: 0.9rem;
+}
+
+.fields-compact .field,
+.fields-inline .field {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.5rem;
+}
+
+.fields-compact .field dt,
+.fields-inline .field dt {
+	font-size: inherit;
+}
+
+.fields-inline {
+	display: block;
+	margin-top: 0.3rem;
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+
+.doc-parties {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	gap: 1.5rem 2.5rem;
+	padding: 1.25rem 0;
+}
+
+.party-role,
+.doc-section h4,
+.doc-vat h4,
+.doc-totals h4 {
+	margin: 0 0 0.4rem;
+	color: var(--muted);
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.party-name {
+	margin: 0;
+	font-size: 1.1rem;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.party-address {
+	font-style: normal;
+}
+
+.doc-section {
+	padding: 1.25rem 0 0;
+	margin-top: 1.25rem;
+	border-top: 1px solid var(--border);
+}
+
+.doc-section .party {
+	margin-top: 1rem;
+}
+
+.doc-note {
+	margin: 0 0 0.5rem;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.table-scroll {
+	overflow-x: auto;
+}
+
+.doc-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.doc-table th,
+.doc-table td {
+	padding: 0.5rem 0.6rem;
+	border-bottom: 1px solid var(--border);
+	text-align: left;
+	vertical-align: top;
+}
+
+.doc-table thead th {
+	border-bottom-color: var(--text);
+	color: var(--muted);
+	font-size: 0.8rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.doc-table th:first-child,
+.doc-table td:first-child {
+	padding-left: 0;
+}
+
+.doc-table th:last-child,
+.doc-table td:last-child {
+	padding-right: 0;
+}
+
+.doc-table .num {
+	text-align: right;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.line-item {
+	min-width: 14rem;
+}
+
+.line-item p {
+	margin: 0;
+}
+
+.line-name {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.line-description {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.line-adjustment,
+.sub,
+.row-note td {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+
+.sub {
+	display: block;
+	margin: 0;
+	white-space: normal;
+}
+
+.doc-sums {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 1.5rem 3rem;
+}
+
+.doc-vat {
+	flex: 1 1 22rem;
+}
+
+.doc-totals {
+	flex: 0 1 22rem;
+	margin-left: auto;
+}
+
+.totals th {
+	font-weight: 400;
+}
+
+.totals .total-final th,
+.totals .total-final td {
+	border-top: 2px solid var(--text);
+	border-bottom: 0;
+	font-size: 1.15rem;
+	font-weight: 600;
+}
+
+.doc-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.attachments li {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	padding: 0.5rem 0;
+	border-bottom: 1px solid var(--border);
+}
+
+.attachments li > div {
+	flex: 1;
+	min-width: 0;
+}
+
+.attachments p {
+	margin: 0;
+}
+
+.attachment-name {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
 @media print {
 	.drop,
 	.site-header nav,
 	.toolbar,
 	.tabs,
-	.button {
+	.button,
+	.doc-tools,
+	.intro,
+	.entries,
+	.summary,
+	.file-name {
 		display: none;
+	}
+
+	.doc {
+		padding: 0;
+		border: 0;
 	}
 }

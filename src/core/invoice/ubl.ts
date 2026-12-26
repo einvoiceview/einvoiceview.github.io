@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Alexander Graef
+
+// Reads an invoice or a credit note in the UBL 2 syntax: XRechnung in UBL and Peppol BIS Billing.
+// A credit note is built like an invoice; the few elements it names differently are given as
+// alternatives.
+
+import {
+	address,
+	amount,
+	attribute,
+	child,
+	children,
+	descend,
+	identifier,
+	isoDate,
+	period,
+	present,
+	quantity,
+	text,
+	textAt,
+} from './dom.ts'
+import type {
+	Address,
+	AllowanceCharge,
+	Amount,
+	Attachment,
+	Identifier,
+	Invoice,
+	InvoiceLine,
+	Note,
+	Party,
+} from './model.ts'
+
+const LINE = ['InvoiceLine', 'CreditNoteLine']
+const LINE_QUANTITY = ['InvoicedQuantity', 'CreditedQuantity']
+const TYPE_CODE = ['InvoiceTypeCode', 'CreditNoteTypeCode']
+
+// Type codes of a referenced document (UNTDID 1001) that decide what the reference means.
+const TYPE_TENDER = '50'
+const TYPE_INVOICED_OBJECT = '130'
+
+// The identifier of a party that is its SEPA creditor identifier, not an identifier of the party.
+const SEPA_SCHEME = 'SEPA'
+
+function postalAddress(element: Element | null): Address | null {
+	return address(
+		[
+			textAt(element, 'StreetName'),
+			textAt(element, 'AdditionalStreetName'),
+			textAt(element, 'AddressLine', 'Line'),
+		],
+		textAt(element, 'CityName'),
+		textAt(element, 'PostalZone'),
+		textAt(element, 'CountrySubentity'),
+		textAt(element, 'Country', 'IdentificationCode'),
+	)
+}
+
+function partyIdentifiers(element: Element | null): Identifier[] {
+	return children(element, 'PartyIdentification')
+		.map((entry) => identifier(child(entry, 'ID')))
+		.filter(present)
+}
+
+function party(element: Element | null): Party | null {
+	if (!element) return null
+	const legal = child(element, 'PartyLegalEntity')
+	const contact = child(element, 'Contact')
+	const taxSchemes = children(element, 'PartyTaxScheme')
+	const isVat = (scheme: Element): boolean => textAt(scheme, 'TaxScheme', 'ID')?.toUpperCase() === 'VAT'
+	const registrationName = textAt(legal, 'RegistrationName')
+	const partyName = textAt(element, 'PartyName', 'Name')
+	return {
+		// the registered name is the party's name; without it, the name the party trades under
+		name: registrationName ?? partyName,
+		tradingName: registrationName === null ? null : partyName,
+		identifiers: partyIdentifiers(element).filter((id) => id.scheme !== SEPA_SCHEME),
+		legalRegistration: identifier(child(legal, 'CompanyID')),
+		vatId: textAt(taxSchemes.find(isVat), 'CompanyID'),
+		taxRegistration: textAt(
+			taxSchemes.find((scheme) => !isVat(scheme)),
+			'CompanyID',
+		),
+		legalInfo: textAt(legal, 'CompanyLegalForm'),
+		electronicAddress: identifier(child(element, 'EndpointID')),
+		address: postalAddress(child(element, 'PostalAddress')),
+		contact: contact
+			? {
+					name: textAt(contact, 'Name'),
+					phone: textAt(contact, 'Telephone'),
+					email: textAt(contact, 'ElectronicMail'),
+				}
+			: null,
+	}
+}
+
+// UBL has no element for the subject of a note. XRechnung writes it in front: "#ADU#text".
+function note(raw: string): Note {
+	const match = /^#([A-Za-z0-9]{2,3})#([\s\S]*)$/.exec(raw)
+	return match ? { subject: match[1]!, text: match[2]!.trim() } : { subject: null, text: raw }
+}
+
+export function parseUblInvoice(document: Document): Invoice {
+	const root = document.documentElement
+	const currency = textAt(root, 'DocumentCurrencyCode')
+	const taxCurrency = textAt(root, 'TaxCurrencyCode')
+	const money = (element: Element | null): Amount | null => amount(element, currency)
+
+	const allowanceCharge = (element: Element): AllowanceCharge => {
+		const tax = child(element, 'TaxCategory')
+		return {
+			charge: textAt(element, 'ChargeIndicator') === 'true',
+			amount: money(child(element, 'Amount')),
+			baseAmount: money(child(element, 'BaseAmount')),
+			percentage: textAt(element, 'MultiplierFactorNumeric'),
+			reason: textAt(element, 'AllowanceChargeReason'),
+			reasonCode: textAt(element, 'AllowanceChargeReasonCode'),
+			vatCategory: textAt(tax, 'ID'),
+			vatRate: textAt(tax, 'Percent'),
+		}
+	}
+
+	const supplier = descend(root, 'AccountingSupplierParty', 'Party')
+	const payeeParty = child(root, 'PayeeParty')
+	const creditorId =
+		[...partyIdentifiers(supplier), ...partyIdentifiers(payeeParty)].find((id) => id.scheme === SEPA_SCHEME)
+			?.value ?? null
+
+	// References to other documents, told apart by their type code.
+	const references = children(root, 'AdditionalDocumentReference')
+	const referenceOfType = (type: string): Element | null =>
+		references.find((reference) => textAt(reference, 'DocumentTypeCode') === type) ?? null
+	const invoicedObject = referenceOfType(TYPE_INVOICED_OBJECT)
+	const attachments: Attachment[] = references
+		.filter((reference) => {
+			const type = textAt(reference, 'DocumentTypeCode')
+			return type !== TYPE_TENDER && type !== TYPE_INVOICED_OBJECT
+		})
+		.map((reference) => {
+			const file = descend(reference, 'Attachment', 'EmbeddedDocumentBinaryObject')
+			return {
+				reference: textAt(reference, 'ID'),
+				description: textAt(reference, 'DocumentDescription'),
+				uri: textAt(reference, 'Attachment', 'ExternalReference', 'URI'),
+				fileName: attribute(file, 'filename'),
+				mimeType: attribute(file, 'mimeCode'),
+				content: text(file),
+			}
+		})
+
+	const means = children(root, 'PaymentMeans')
+	const firstOf = (...path: string[]): string | null => {
+		for (const entry of means) {
+			const value = textAt(entry, ...path)
+			if (value !== null) return value
+		}
+		return null
+	}
+	const meansCode = means.map((entry) => child(entry, 'PaymentMeansCode')).find(present) ?? null
+	const termsText = children(root, 'PaymentTerms')
+		.map((entry) => textAt(entry, 'Note'))
+		.filter(present)
+
+	// One tax total in the invoice currency, a second one in the tax currency if that differs.
+	const taxTotals = children(root, 'TaxTotal')
+	const taxAmountIn = (code: string | null): Element | null =>
+		taxTotals.map((total) => child(total, 'TaxAmount')).find((value) => attribute(value, 'currencyID') === code) ??
+		null
+	const separateTaxCurrency = taxCurrency !== null && taxCurrency !== currency
+	const breakdownTotal = taxTotals.find((total) => child(total, 'TaxSubtotal') !== null) ?? null
+
+	const monetary = child(root, 'LegalMonetaryTotal')
+	const invoicePeriod = child(root, 'InvoicePeriod')
+	const delivery = child(root, 'Delivery')
+	const location = child(delivery, 'DeliveryLocation')
+	const deliveryName = textAt(delivery, 'DeliveryParty', 'PartyName', 'Name')
+	const deliveryId = identifier(child(location, 'ID'))
+	const deliveryDate = isoDate(textAt(delivery, 'ActualDeliveryDate'))
+	const deliveryAddress = postalAddress(child(location, 'Address'))
+
+	const lines: InvoiceLine[] = children(root, LINE).map((line) => {
+		const item = child(line, 'Item')
+		const price = child(line, 'Price')
+		const tax = child(item, 'ClassifiedTaxCategory')
+		const linePeriod = child(line, 'InvoicePeriod')
+		const priceAllowance = child(price, 'AllowanceCharge')
+		const object = children(line, 'DocumentReference').find(
+			(reference) => textAt(reference, 'DocumentTypeCode') === TYPE_INVOICED_OBJECT,
+		)
+		return {
+			id: textAt(line, 'ID'),
+			note: textAt(line, 'Note'),
+			objectId: identifier(child(object, 'ID')),
+			quantity: quantity(child(line, LINE_QUANTITY)),
+			netAmount: money(child(line, 'LineExtensionAmount')),
+			orderLineReference: textAt(line, 'OrderLineReference', 'LineID'),
+			accountingReference: textAt(line, 'AccountingCost'),
+			period: period(isoDate(textAt(linePeriod, 'StartDate')), isoDate(textAt(linePeriod, 'EndDate'))),
+			allowancesCharges: children(line, 'AllowanceCharge').map(allowanceCharge),
+			netPrice: money(child(price, 'PriceAmount')),
+			priceDiscount: money(child(priceAllowance, 'Amount')),
+			grossPrice: money(child(priceAllowance, 'BaseAmount')),
+			priceBaseQuantity: quantity(child(price, 'BaseQuantity')),
+			vatCategory: textAt(tax, 'ID'),
+			vatRate: textAt(tax, 'Percent'),
+			name: textAt(item, 'Name'),
+			description: textAt(item, 'Description'),
+			sellerItemId: textAt(item, 'SellersItemIdentification', 'ID'),
+			buyerItemId: textAt(item, 'BuyersItemIdentification', 'ID'),
+			standardItemId: identifier(descend(item, 'StandardItemIdentification', 'ID')),
+			classifications: children(item, 'CommodityClassification')
+				.map((classification) => identifier(child(classification, 'ItemClassificationCode'), 'listID'))
+				.filter(present),
+			originCountry: textAt(item, 'OriginCountry', 'IdentificationCode'),
+			attributes: children(item, 'AdditionalItemProperty')
+				.map((property) => ({ name: textAt(property, 'Name') ?? '', value: textAt(property, 'Value') ?? '' }))
+				.filter((entry) => entry.name !== '' || entry.value !== ''),
+		}
+	})
+
+	return {
+		number: textAt(root, 'ID'),
+		issueDate: isoDate(textAt(root, 'IssueDate')),
+		typeCode: textAt(root, TYPE_CODE),
+		currency,
+		taxCurrency,
+		taxPointDate: isoDate(textAt(root, 'TaxPointDate')),
+		taxPointDateCode: textAt(invoicePeriod, 'DescriptionCode'),
+		buyerReference: textAt(root, 'BuyerReference'),
+		// a credit note has no project reference of its own and uses a typed document reference
+		projectReference: textAt(root, 'ProjectReference', 'ID'),
+		contractReference: textAt(root, 'ContractDocumentReference', 'ID'),
+		purchaseOrderReference: textAt(root, 'OrderReference', 'ID'),
+		salesOrderReference: textAt(root, 'OrderReference', 'SalesOrderID'),
+		receivingAdviceReference: textAt(root, 'ReceiptDocumentReference', 'ID'),
+		despatchAdviceReference: textAt(root, 'DespatchDocumentReference', 'ID'),
+		tenderReference: textAt(root, 'OriginatorDocumentReference', 'ID'),
+		objectReference: identifier(child(invoicedObject, 'ID')),
+		buyerAccountingReference: textAt(root, 'AccountingCost'),
+		notes: children(root, 'Note')
+			.map((entry) => text(entry))
+			.filter(present)
+			.map(note),
+		precedingInvoices: children(root, 'BillingReference')
+			.map((reference) => {
+				const invoice = child(reference, 'InvoiceDocumentReference')
+				return { number: textAt(invoice, 'ID') ?? '', date: isoDate(textAt(invoice, 'IssueDate')) }
+			})
+			.filter((reference) => reference.number !== ''),
+		seller: party(supplier),
+		buyer: party(descend(root, 'AccountingCustomerParty', 'Party')),
+		payee: party(payeeParty),
+		taxRepresentative: party(child(root, 'TaxRepresentativeParty')),
+		delivery:
+			deliveryName === null && deliveryId === null && deliveryDate === null && deliveryAddress === null
+				? null
+				: { name: deliveryName, locationId: deliveryId, date: deliveryDate, address: deliveryAddress },
+		period: period(isoDate(textAt(invoicePeriod, 'StartDate')), isoDate(textAt(invoicePeriod, 'EndDate'))),
+		payment: {
+			meansCode: text(meansCode),
+			meansText: attribute(meansCode, 'name'),
+			remittance: firstOf('PaymentID'),
+			creditTransfers: means
+				.map((entry) => {
+					const account = child(entry, 'PayeeFinancialAccount')
+					return {
+						account: textAt(account, 'ID'),
+						accountName: textAt(account, 'Name'),
+						bic: textAt(account, 'FinancialInstitutionBranch', 'ID'),
+					}
+				})
+				.filter(
+					(transfer) => transfer.account !== null || transfer.accountName !== null || transfer.bic !== null,
+				),
+			cardNumber: firstOf('CardAccount', 'PrimaryAccountNumberID'),
+			cardHolder: firstOf('CardAccount', 'HolderName'),
+			mandate: firstOf('PaymentMandate', 'ID'),
+			creditorId,
+			debitedAccount: firstOf('PaymentMandate', 'PayerFinancialAccount', 'ID'),
+			terms: termsText.length > 0 ? termsText.join('\n') : null,
+			// an invoice states the due date at the top, a credit note with the means of payment
+			dueDate: isoDate(textAt(root, 'DueDate') ?? firstOf('PaymentDueDate')),
+		},
+		allowancesCharges: children(root, 'AllowanceCharge').map(allowanceCharge),
+		totals: {
+			lineNet: money(child(monetary, 'LineExtensionAmount')),
+			allowances: money(child(monetary, 'AllowanceTotalAmount')),
+			charges: money(child(monetary, 'ChargeTotalAmount')),
+			net: money(child(monetary, 'TaxExclusiveAmount')),
+			vat: money(
+				separateTaxCurrency ? taxAmountIn(currency) : (taxTotals.map((total) => child(total, 'TaxAmount')).find(present) ?? null),
+			),
+			vatInTaxCurrency: separateTaxCurrency ? money(taxAmountIn(taxCurrency)) : null,
+			gross: money(child(monetary, 'TaxInclusiveAmount')),
+			paid: money(child(monetary, 'PrepaidAmount')),
+			rounding: money(child(monetary, 'PayableRoundingAmount')),
+			due: money(child(monetary, 'PayableAmount')),
+		},
+		vatBreakdown: children(breakdownTotal, 'TaxSubtotal').map((subtotal) => {
+			const category = child(subtotal, 'TaxCategory')
+			return {
+				taxableAmount: money(child(subtotal, 'TaxableAmount')),
+				taxAmount: money(child(subtotal, 'TaxAmount')),
+				category: textAt(category, 'ID'),
+				rate: textAt(category, 'Percent'),
+				exemptionReason: textAt(category, 'TaxExemptionReason'),
+				exemptionReasonCode: textAt(category, 'TaxExemptionReasonCode'),
+			}
+		}),
+		attachments,
+		lines,
+	}
+}

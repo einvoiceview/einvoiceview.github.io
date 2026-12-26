@@ -8,7 +8,8 @@
         "tools/site-policy.ts",
         "e2e/**/*.ts",
         "tests/helpers/pdf.ts",
-        "tests/helpers/samples.ts"
+        "tests/helpers/samples.ts",
+        "tests/helpers/invoices.ts"
     ],
     "compilerOptions": {
         "module": "preserve",

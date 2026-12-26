@@ -57,6 +57,23 @@ function describe(entry: LoadedEntry): string {
 	return `${syntax} ${kind}: ${profile ?? `unnamed specification ${specification ?? '(none)'}`}`
 }
 
+// How much of an invoice the readers found: the fields no invoice can do without.
+function invoiceGaps(shown: string, entry: LoadedEntry): void {
+	const invoice = entry.invoice
+	if (!invoice || !entry.detection) return
+	const missing = [
+		invoice.number === null && 'number',
+		invoice.issueDate === null && 'date',
+		!invoice.seller?.name && 'seller',
+		!invoice.buyer?.name && 'buyer',
+		invoice.lines.length === 0 && 'lines',
+		invoice.totals.due === null && 'amount due',
+	].filter(Boolean)
+	const found = missing.length === 0 ? 'with number, date, parties, lines and amount due' : `without ${missing.join(', ')}`
+	count(`invoice in ${entry.detection.syntax} read ${found}`)
+	if (missing.length > 0) note('invoice read with gaps', `${shown}: no ${missing.join(', ')}`)
+}
+
 const getPdfJs = () => Promise.resolve(pdfjs)
 
 for (const folder of folders) {
@@ -70,10 +87,12 @@ for (const folder of folders) {
 				const main = file.entries[file.preferred]!
 				const known = main.detection !== null && main.detection.kind !== 'unknown'
 				count(`  in PDF: ${describe(main)}`)
+				invoiceGaps(shown, main)
 				if (!known) note('PDF whose embedded files hold no known document', `${shown}: ${file.entries.map((entry) => entry.name).join(', ')}`)
 			} else {
 				const entry = file.entries[0]!
 				count(`XML file: ${describe(entry)}`)
+				invoiceGaps(shown, entry)
 				if (!entry.detection) note('malformed XML file', `${shown}: ${entry.xml?.error ?? ''}`)
 			}
 		} catch (error) {

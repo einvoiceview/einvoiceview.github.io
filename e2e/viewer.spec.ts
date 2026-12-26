@@ -4,6 +4,7 @@
 import { Buffer } from 'node:buffer'
 import { expect, test, type Page } from '@playwright/test'
 import { buildPdf } from '../tests/helpers/pdf.ts'
+import { pairedUblInvoice } from '../tests/helpers/invoices.ts'
 import { ciiInvoice, ublOrder } from '../tests/helpers/samples.ts'
 
 // Everything the browser complains about: script errors and refusals by the site's own policy.
@@ -33,10 +34,42 @@ test('an XML invoice is recognized and shown as outline and as XML', async ({ pa
 	await expect(summary).toContainText('ZUGFeRD 2 / Factur-X EXTENDED')
 	await expect(summary).toContainText('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')
 
+	// an invoice opens as a document; outline and XML are the other two tabs
+	await expect(page.locator('.doc .party-name').first()).toHaveText('Beispiel Lieferant GmbH')
+	await page.getByRole('tab', { name: 'Gliederung' }).click()
 	await expect(page.locator('.outline-tree')).toContainText('Beispiel Lieferant GmbH')
 
 	await page.getByRole('tab', { name: 'XML' }).click()
 	await expect(page.locator('.source-code')).toContainText('<ram:Name>Muster Kunde AG</ram:Name>')
+
+	expect(problems).toEqual([])
+})
+
+test('an invoice is laid out as a document, with field numbers and attachments on request', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('xrechnung.xml', pairedUblInvoice))
+
+	const document = page.locator('.doc')
+	await expect(document.locator('.doc-type')).toHaveText('Rechnung')
+	await expect(document.locator('.doc-number')).toHaveText('R-2026-0815')
+	await expect(document.locator('.doc-facts')).toContainText('31.12.2026')
+	await expect(document.locator('.party-name').nth(0)).toHaveText('Beispiel Lieferant GmbH')
+	await expect(document.locator('.party-name').nth(1)).toHaveText('Muster Kunde AG')
+	await expect(document.locator('.line-name')).toHaveText(['Beratung', 'Handbuch'])
+	await expect(document.locator('.total-final')).toContainText('Zahlbetrag')
+	await expect(document.locator('.total-final')).toContainText(/226,10\s€/)
+	await expect(document).toContainText('DE02120300000000202051')
+
+	// the numbers of the business terms stay out of the way until they are asked for
+	await expect(document.locator('.term')).toHaveCount(0)
+	await page.getByLabel('Feldnummern anzeigen').check()
+	await expect(document.locator('.doc-number .term')).toHaveText('BT-1')
+	await expect(document.locator('.total-final .term')).toHaveText('BT-115')
+
+	const download = page.waitForEvent('download')
+	await document.locator('.attachments').getByRole('button', { name: 'Herunterladen' }).click()
+	expect((await download).suggestedFilename()).toBe('nachweis.txt')
 
 	expect(problems).toEqual([])
 })

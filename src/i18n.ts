@@ -27,6 +27,7 @@ export interface Messages {
 	malformedXml: string
 	notXml: string
 	xmlMalformed: string
+	viewDocument: string
 	viewOutline: string
 	viewSource: string
 	expandAll: string
@@ -64,6 +65,7 @@ const de: Messages = {
 	malformedXml: 'Fehlerhaftes XML',
 	notXml: 'Diese Datei ist keine XML-Datei. Sie können sie herunterladen.',
 	xmlMalformed: 'Diese XML-Datei ist fehlerhaft und lässt sich nicht als Dokument lesen.',
+	viewDocument: 'Beleg',
 	viewOutline: 'Gliederung',
 	viewSource: 'XML',
 	expandAll: 'Alles aufklappen',
@@ -120,6 +122,7 @@ const en: Messages = {
 	malformedXml: 'Malformed XML',
 	notXml: 'This file is not an XML file. You can download it.',
 	xmlMalformed: 'This XML file is malformed and cannot be read as a document.',
+	viewDocument: 'Document',
 	viewOutline: 'Outline',
 	viewSource: 'XML',
 	expandAll: 'Expand all',

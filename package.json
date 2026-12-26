@@ -13,7 +13,8 @@
         "test": "vitest run",
         "test:e2e": "playwright test",
         "check": "npm run type-check && npm run test",
-        "survey": "node tools/survey.ts"
+        "survey": "node tools/survey.ts",
+        "compare": "node tools/compare.ts"
     },
     "dependencies": {
         "pdfjs-dist": "^6.5.438",

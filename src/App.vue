@@ -6,11 +6,13 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import DetectionSummary from './components/DetectionSummary.vue'
 import DropZone from './components/DropZone.vue'
 import EntryList from './components/EntryList.vue'
+import InvoiceView from './components/invoice/InvoiceView.vue'
 import XmlOutline from './components/XmlOutline.vue'
 import XmlSource from './components/XmlSource.vue'
 import { LoadError, loadFile, type LoadedEntry, type LoadedFile } from './core/load.ts'
 import { t } from './i18n.ts'
 import { loadPdfJs } from './pdfjs.ts'
+import { downloadBytes } from './view/download.ts'
 
 type State =
 	| { status: 'idle' }
@@ -21,7 +23,7 @@ type State =
 // Shallow: a loaded file holds parsed XML documents, which Vue must not wrap.
 const state = shallowRef<State>({ status: 'idle' })
 const selected = ref(0)
-const view = ref<'outline' | 'source'>('outline')
+const view = ref<'document' | 'outline' | 'source'>('outline')
 const dragging = ref(false)
 
 const file = computed(() => (state.value.status === 'loaded' ? state.value.file : null))
@@ -49,28 +51,22 @@ async function open(input: File): Promise<void> {
 		const bytes = new Uint8Array(await input.arrayBuffer())
 		const loaded = await loadFile(input.name, bytes, loadPdfJs)
 		if (current !== run) return
-		selected.value = loaded.preferred
-		view.value = 'outline'
 		state.value = { status: 'loaded', file: loaded }
+		select(loaded.preferred)
 	} catch (error) {
 		if (current !== run) return
 		state.value = { status: 'failed', name: input.name, message: describe(error) }
 	}
 }
 
+// A document that the viewer can lay out is shown that way first, any other as its outline.
 function select(index: number): void {
 	selected.value = index
-	view.value = 'outline'
+	view.value = file.value?.entries[index]?.invoice ? 'document' : 'outline'
 }
 
 function download(target: LoadedEntry): void {
-	const url = URL.createObjectURL(new Blob([target.bytes.slice()], { type: 'application/octet-stream' }))
-	const link = document.createElement('a')
-	link.href = url
-	// the name comes out of the PDF: nothing in it may act as a path
-	link.download = target.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_') || 'file'
-	link.click()
-	window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+	downloadBytes(target.name, target.bytes)
 }
 
 // A file can be dropped anywhere on the page. Without these handlers a drop beside the marked
@@ -155,6 +151,16 @@ onBeforeUnmount(() => {
 
 				<div class="tabs" role="tablist">
 					<button
+						v-if="entry.invoice"
+						type="button"
+						role="tab"
+						class="tab"
+						:aria-selected="view === 'document'"
+						@click="view = 'document'"
+					>
+						{{ t.viewDocument }}
+					</button>
+					<button
 						type="button"
 						role="tab"
 						class="tab"
@@ -174,7 +180,13 @@ onBeforeUnmount(() => {
 					</button>
 				</div>
 
-				<XmlOutline v-if="view === 'outline'" :key="`outline-${selected}`" :xml="entry.xml.document" />
+				<InvoiceView
+					v-if="view === 'document' && entry.invoice"
+					:key="`document-${selected}`"
+					:invoice="entry.invoice"
+					:detection="entry.detection"
+				/>
+				<XmlOutline v-else-if="view === 'outline'" :key="`outline-${selected}`" :xml="entry.xml.document" />
 				<XmlSource v-else :key="`source-${selected}`" :xml="entry.xml.document" />
 			</template>
 
