@@ -6,11 +6,11 @@ import { detect, type Detection } from '../src/core/detect.ts'
 import { describeLocation, validate } from '../src/core/validation/evaluate.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
 import { repairNumbers } from '../src/core/validation/repairs.ts'
-import { applicableRuleSets } from '../src/core/validation/rule-sets.ts'
+import { applicableRuleSets, applicableSchema } from '../src/core/validation/rule-sets.ts'
 import { compileRules, contextToSelection } from '../src/core/validation/schematron.ts'
 import { parseXml } from '../src/core/xml.ts'
 import { groupFindings, summarize } from '../src/view/validation-view.ts'
-import { loadRulesFromDisk } from '../tools/node-rules.ts'
+import { loadRulesFromDisk, loadSchemaFromDisk } from '../tools/node-rules.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from './helpers/invoices.ts'
 import { ciiInvoice, ublOrder } from './helpers/samples.ts'
 
@@ -186,7 +186,7 @@ describe('applicableRuleSets', () => {
 describe('the published rules', { timeout: 120_000 }, () => {
 	const run = async (text: string) => {
 		const document = parse(text)
-		return validateDocument(document, detect(document), loadRulesFromDisk)
+		return validateDocument(document, detect(document), new TextEncoder().encode(text), loadRulesFromDisk, loadSchemaFromDisk)
 	}
 	const ids = (report: Awaited<ReturnType<typeof run>>) => report.findings.map((finding) => finding.id).sort()
 
@@ -237,7 +237,53 @@ describe('the published rules', { timeout: 120_000 }, () => {
 
 	it('give no report for a document they do not apply to', async () => {
 		const report = await run(ublOrder())
-		expect(report).toEqual({ ruleSets: [], findings: [], unevaluated: [] })
+		expect(report).toEqual({ schema: null, ruleSets: [], findings: [], unevaluated: [] })
+	})
+})
+
+// These run libxml2 on the schema files in /rules/schemas.
+describe('the XML schema check', { timeout: 120_000 }, () => {
+	const run = async (text: string) => {
+		const document = parse(text)
+		const report = await validateDocument(document, detect(document), new TextEncoder().encode(text), loadRulesFromDisk, loadSchemaFromDisk)
+		return report.schema
+	}
+
+	it('finds the invented invoice valid in UBL and in CII', async () => {
+		expect(await run(pairedUblInvoice)).toEqual({ id: 'ubl-2.1', title: 'UBL 2.1', findings: [] })
+		expect(await run(pairedCiiInvoice)).toEqual({ id: 'cii-d16b', title: 'UN/CEFACT CII D16B', findings: [] })
+	})
+
+	it('names the line and the element of a value in the wrong form', async () => {
+		const schema = await run(pairedUblInvoice.replace('<cbc:IssueDate>2026-12-01</cbc:IssueDate>', '<cbc:IssueDate>01.12.2026</cbc:IssueDate>'))
+		expect(schema?.findings).toEqual([
+			{ line: 5, message: "Element 'cbc:IssueDate': '01.12.2026' is not a valid value of the atomic type 'xs:date'." },
+		])
+	})
+
+	it('finds an element that stands where the schema does not allow it', async () => {
+		// the due date belongs before the type code, not after the currency
+		const moved = pairedUblInvoice
+			.replace('<cbc:DueDate>2026-12-31</cbc:DueDate>', '')
+			.replace('<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>', '<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:DueDate>2026-12-31</cbc:DueDate>')
+		const findings = (await run(moved))?.findings ?? []
+		expect(findings).toHaveLength(1)
+		expect(findings[0]?.message).toContain("Element 'cbc:DueDate': This element is not expected. Expected is one of ( cbc:")
+	})
+
+	it('finds an unknown element in a Cross Industry Invoice, with prefixes in place of namespaces', async () => {
+		const schema = await run(pairedCiiInvoice.replace('<ram:TypeCode>380</ram:TypeCode>', '<ram:TypeCode>380</ram:TypeCode><ram:Colour>blue</ram:Colour>'))
+		expect(schema?.findings).toHaveLength(1)
+		expect(schema?.findings[0]?.message).toContain("Element 'ram:Colour': This element is not expected.")
+		expect(schema?.findings[0]?.message).not.toContain('urn:')
+	})
+
+	it('goes with the rules: no schema where no rules apply', () => {
+		const of = (text: string) => applicableSchema(detect(parse(text)))
+		expect(of(pairedUblInvoice)).toBe('ubl-2.1')
+		expect(of(ciiInvoice('urn:cen.eu:en16931:2017'))).toBe('cii-d16b')
+		expect(of(ciiInvoice('urn:factur-x.eu:1p0:minimum'))).toBeNull()
+		expect(of(ublOrder())).toBeNull()
 	})
 })
 

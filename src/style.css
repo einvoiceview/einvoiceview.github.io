@@ -856,6 +856,15 @@ summary:focus-visible {
 	color: var(--muted);
 }
 
+.schema-findings li {
+	margin-top: 0.3rem;
+	overflow-wrap: anywhere;
+}
+
+.schema-findings .identifier {
+	margin-right: 0.5rem;
+}
+
 .check-unevaluated {
 	margin: 1rem 0;
 	padding: 0.75rem 1rem;

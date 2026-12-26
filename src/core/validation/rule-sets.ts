@@ -9,6 +9,14 @@ import type { Detection } from '../detect.ts'
 
 export type RuleSetId = 'en16931-ubl' | 'en16931-cii' | 'xrechnung-ubl' | 'xrechnung-cii'
 
+/** The XML schemas the viewer has: UBL 2.1 for invoice and credit note, and the Cross Industry Invoice D16B. */
+export type SchemaId = 'ubl-2.1' | 'cii-d16b'
+
+export const SCHEMAS: Record<SchemaId, { id: SchemaId; title: string }> = {
+	'ubl-2.1': { id: 'ubl-2.1', title: 'UBL 2.1' },
+	'cii-d16b': { id: 'cii-d16b', title: 'UN/CEFACT CII D16B' },
+}
+
 export interface RuleSetInfo {
 	id: RuleSetId
 	/** The specification the rules belong to. */
@@ -47,4 +55,14 @@ export function applicableRuleSets(detection: Detection): RuleSetId[] {
 		sets.push(detection.syntax === 'ubl' ? 'xrechnung-ubl' : 'xrechnung-cii')
 	}
 	return sets
+}
+
+/**
+ * The XML schema a document is checked against before the rules. It goes with the rules: the
+ * schema files in /rules/schemas are the ones EN 16931 builds on, so a document outside the
+ * standard (a ZUGFeRD profile with its own schema) is not measured against them.
+ */
+export function applicableSchema(detection: Detection): SchemaId | null {
+	if (applicableRuleSets(detection).length === 0) return null
+	return detection.syntax === 'ubl' ? 'ubl-2.1' : 'cii-d16b'
 }

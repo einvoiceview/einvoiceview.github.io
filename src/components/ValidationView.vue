@@ -13,6 +13,8 @@ import { groupFindings, summarize } from '../view/validation-view.ts'
 const props = defineProps<{
 	xml: Document
 	detection: Detection
+	/** The file as it was opened: the schema check reads it on its own. */
+	bytes: Uint8Array
 }>()
 
 type State = { status: 'running' } | { status: 'failed' } | { status: 'done'; report: ValidationReport }
@@ -25,11 +27,15 @@ const SHOWN_PLACES = 5
 const report = computed(() => (state.value.status === 'done' ? state.value.report : null))
 const groups = computed(() => (report.value ? groupFindings(report.value.findings) : []))
 const counts = computed(() => summarize(report.value?.findings ?? []))
+const schemaFindings = computed(() => report.value?.schema?.findings ?? [])
+// a breach of the schema is an error like a broken rule
+const errors = computed(() => counts.value.fatal + schemaFindings.value.length)
+const clean = computed(() => groups.value.length === 0 && schemaFindings.value.length === 0)
 
 onMounted(async () => {
 	try {
 		const { checkDocument } = await import('../validation.ts')
-		state.value = { status: 'done', report: await checkDocument(props.xml, props.detection) }
+		state.value = { status: 'done', report: await checkDocument(props.xml, props.detection, props.bytes) }
 	} catch {
 		state.value = { status: 'failed' }
 	}
@@ -45,20 +51,34 @@ onMounted(async () => {
 		<template v-else-if="report">
 			<div
 				class="check-summary"
-				:class="{ 'check-clean': groups.length === 0, 'check-errors': counts.fatal > 0 }"
+				:class="{ 'check-clean': clean, 'check-errors': errors > 0 }"
 				role="status"
 			>
 				<p class="check-result">
-					{{ groups.length === 0 ? t.checkClean : t.checkCounts(counts.fatal, counts.warning, counts.information) }}
+					{{ clean ? t.checkClean : t.checkCounts(errors, counts.warning, counts.information) }}
 				</p>
 				<p class="check-scope">
 					{{ t.checkAgainst }}
+					<template v-if="report.schema">{{ t.checkSchema(report.schema.title) }}; </template>
 					<template v-for="(set, index) in report.ruleSets" :key="set.id">
 						<template v-if="index > 0">; </template>{{ t.checkRuleSet(set.title, set.version, set.checks) }}
 					</template>.
 				</p>
-				<p class="check-scope">{{ t.checkSchemaNote }}</p>
 			</div>
+
+			<section v-if="report.schema && schemaFindings.length > 0" class="finding finding-fatal">
+				<p class="finding-head">
+					<span class="finding-severity">{{ t.severity.fatal }}</span>
+					<span class="finding-id">{{ t.checkSchema(report.schema.title) }}</span>
+				</p>
+				<p class="finding-message">{{ t.checkSchemaBroken }}</p>
+				<ul class="finding-places schema-findings">
+					<li v-for="(finding, index) in schemaFindings" :key="index">
+						<span v-if="finding.line !== null" class="identifier">{{ t.checkLine(finding.line) }}</span>
+						{{ finding.message }}
+					</li>
+				</ul>
+			</section>
 
 			<ul v-if="groups.length > 0" class="check-findings">
 				<li v-for="group in groups" :key="`${group.ruleSet} ${group.id}`" class="finding" :class="`finding-${group.severity}`">

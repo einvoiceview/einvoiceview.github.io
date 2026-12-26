@@ -228,6 +228,7 @@ onBeforeUnmount(() => {
 					:key="`check-${selected}`"
 					:xml="entry.xml.document"
 					:detection="entry.detection"
+					:bytes="entry.bytes"
 				/>
 				<XmlSource v-else :key="`source-${selected}`" :xml="entry.xml.document" />
 			</template>

@@ -161,7 +161,7 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await expect(summary).toContainText('2 Fehler', { timeout: 30_000 })
 	await expect(summary).toContainText('EN 16931, Regeln 1.3.17.1 (982 Prüfungen)')
 	await expect(summary).toContainText('XRechnung 3.0, Regeln 2.6.0 (77 Prüfungen)')
-	await expect(summary).toContainText('Das XML-Schema wird hier nicht geprüft')
+	await expect(summary).toContainText('Geprüft gegen XML-Schema UBL 2.1; EN 16931')
 
 	// the invented invoice breaks two rules: the type of its attachment and the missing business process
 	await expect(page.locator('.finding-id')).toHaveText(['BR-CL-24', 'PEPPOL-EN16931-R001'])
@@ -171,6 +171,14 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await page.getByRole('tab', { name: 'Beleg' }).click()
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(summary).toContainText('2 Fehler')
+
+	// a date in the wrong form breaks the XML schema, which is checked first and named with its line
+	const wrongDate = pairedUblInvoice.replace('<cbc:IssueDate>2026-12-01</cbc:IssueDate>', '<cbc:IssueDate>01.12.2026</cbc:IssueDate>')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('falsches-datum.xml', wrongDate))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	const schema = page.locator('.schema-findings')
+	await expect(schema).toContainText('Zeile 5', { timeout: 30_000 })
+	await expect(schema).toContainText("Element 'cbc:IssueDate': '01.12.2026' is not a valid value of the atomic type 'xs:date'.")
 
 	// there are no rules here for an order, so no check is offered
 	await page.locator('input[type=file]').setInputFiles(xmlFile('order.xml', fullUblOrder))

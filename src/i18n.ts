@@ -38,7 +38,9 @@ export interface Messages {
 	checkCounts(errors: number, warnings: number, notes: number): string
 	checkAgainst: string
 	checkRuleSet(title: string, version: string, checks: number): string
-	checkSchemaNote: string
+	checkSchema(title: string): string
+	checkSchemaBroken: string
+	checkLine(line: number): string
 	checkMorePlaces(count: number): string
 	checkUnevaluated: string
 	severity: Record<Severity, string>
@@ -94,8 +96,10 @@ const de: Messages = {
 			.join(', '),
 	checkAgainst: 'Geprüft gegen',
 	checkRuleSet: (title, version, checks) => title + ', Regeln ' + version + ' (' + checks + ' Prüfungen)',
-	checkSchemaNote:
-		'Das XML-Schema wird hier nicht geprüft. Die Regeln setzen ein Dokument voraus, das dem Schema entspricht.',
+	checkSchema: (title) => 'XML-Schema ' + title,
+	checkSchemaBroken:
+		'Das Dokument entspricht nicht dem XML-Schema. Die Regeln setzen ein Dokument voraus, das dem Schema entspricht. Was sie hier melden, kann eine Folge davon sein.',
+	checkLine: (line) => 'Zeile ' + line,
 	checkMorePlaces: (count) => 'und ' + count + (count === 1 ? ' weitere Stelle' : ' weitere Stellen'),
 	checkUnevaluated:
 		'Diese Regeln ließen sich nicht auswerten. Das geschieht meist, wenn das Dokument nicht dem XML-Schema entspricht.',
@@ -172,7 +176,10 @@ const en: Messages = {
 			.join(', '),
 	checkAgainst: 'Checked against',
 	checkRuleSet: (title, version, checks) => title + ', rules ' + version + ' (' + checks + ' checks)',
-	checkSchemaNote: 'The XML schema is not checked here. The rules assume a document that is valid against it.',
+	checkSchema: (title) => 'XML schema ' + title,
+	checkSchemaBroken:
+		'The document is not valid against the XML schema. The rules assume a document that is. What they report here can be a consequence of that.',
+	checkLine: (line) => 'line ' + line,
 	checkMorePlaces: (count) => 'and ' + count + (count === 1 ? ' more place' : ' more places'),
 	checkUnevaluated:
 		'These rules could not be evaluated. That mostly happens when the document is not valid against the XML schema.',

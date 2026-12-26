@@ -6,7 +6,13 @@
 // visitor opens the check, so that reading an invoice does not wait for it.
 
 import type { Detection } from './core/detect.ts'
-import { validateDocument, type RuleLoader, type RuleSetId, type ValidationReport } from './core/validation/index.ts'
+import {
+	validateDocument,
+	type RuleLoader,
+	type RuleSetId,
+	type SchemaLoader,
+	type ValidationReport,
+} from './core/validation/index.ts'
 
 // The rule files travel as text inside the site's own scripts: the page may open no connection,
 // so it cannot fetch them.
@@ -35,13 +41,16 @@ const SOURCES: Record<RuleSetId, () => Promise<{ main: string; includes: Record<
 
 const load: RuleLoader = (id) => SOURCES[id]()
 
+const loadSchema: SchemaLoader = async (id) =>
+	(id === 'ubl-2.1' ? await import('./schemas/ubl.ts') : await import('./schemas/cii.ts')).default
+
 // One check per document: coming back to the tab shows the result that is already there.
 const reports = new WeakMap<Document, Promise<ValidationReport>>()
 
-export function checkDocument(document: Document, detection: Detection): Promise<ValidationReport> {
+export function checkDocument(document: Document, detection: Detection, bytes: Uint8Array): Promise<ValidationReport> {
 	let report = reports.get(document)
 	if (!report) {
-		report = validateDocument(document, detection, load)
+		report = validateDocument(document, detection, bytes, load, loadSchema)
 		reports.set(document, report)
 		report.catch(() => reports.delete(document))
 	}

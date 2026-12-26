@@ -5,7 +5,10 @@
 // recognition code and prints what it made of them. For checking the code against collections of
 // sample documents:
 //
-//     npm run survey -- <folder> [<folder> ...]
+//     npm run survey -- <folder> [<folder> ...] [--check]
+//
+// With --check, every invoice that the viewer has a schema and rules for is also checked against
+// them. That takes a second or more per invoice.
 //
 // The files are only read. Nothing is written and nothing leaves the machine.
 
@@ -14,11 +17,14 @@ import { extname, join, relative } from 'node:path'
 import process from 'node:process'
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { LoadError, loadFile, type LoadedEntry } from '../src/core/load.ts'
+import { validateDocument } from '../src/core/validation/index.ts'
 import { installDomParser } from './node-dom.ts'
+import { loadRulesFromDisk, loadSchemaFromDisk } from './node-rules.ts'
 
 installDomParser()
 
-const folders = process.argv.slice(2)
+const checking = process.argv.includes('--check')
+const folders = process.argv.slice(2).filter((argument) => !argument.startsWith('--'))
 if (folders.length === 0) {
 	console.error('usage: npm run survey -- <folder> [<folder> ...]')
 	process.exit(2)
@@ -101,6 +107,21 @@ function otherGaps(shown: string, entry: LoadedEntry): void {
 	}
 }
 
+// What the schema and the rules say about an invoice.
+async function checkInvoice(shown: string, entry: LoadedEntry): Promise<void> {
+	if (!checking || !entry.xml?.document || !entry.detection) return
+	const report = await validateDocument(entry.xml.document, entry.detection, entry.bytes, loadRulesFromDisk, loadSchemaFromDisk)
+	if (report.schema === null) return
+	const schemaErrors = report.schema.findings.length
+	const ruleErrors = new Set(report.findings.filter((finding) => finding.severity === 'fatal').map((finding) => finding.id))
+	const verdict =
+		schemaErrors > 0 ? 'breaks the schema' : ruleErrors.size > 0 ? 'valid against the schema, breaks rules' : 'valid against the schema, no rule broken'
+	count(`checked (${report.schema.title}; ${report.ruleSets.map((set) => set.title).join(' + ')}): ${verdict}`)
+	if (schemaErrors > 0) note('breaks the schema', `${shown}: line ${report.schema.findings[0]!.line}: ${report.schema.findings[0]!.message.slice(0, 170)}`)
+	else if (ruleErrors.size > 0) note('breaks rules', `${shown}: ${[...ruleErrors].slice(0, 8).join(', ')}`)
+	if (report.unevaluated.length > 0) note('rules that could not be evaluated', `${shown}: ${[...new Set(report.unevaluated.map((entry) => entry.id))].slice(0, 6).join(', ')}`)
+}
+
 function orderGaps(shown: string, entry: LoadedEntry): void {
 	const order = entry.order
 	if (!order || !entry.detection) return
@@ -136,6 +157,7 @@ for (const folder of folders) {
 				invoiceGaps(shown, main)
 				orderGaps(shown, main)
 				otherGaps(shown, main)
+				await checkInvoice(shown, main)
 				if (!known) note('PDF whose embedded files hold no known document', `${shown}: ${file.entries.map((entry) => entry.name).join(', ')}`)
 			} else {
 				const entry = file.entries[0]!
@@ -143,6 +165,7 @@ for (const folder of folders) {
 				invoiceGaps(shown, entry)
 				orderGaps(shown, entry)
 				otherGaps(shown, entry)
+				await checkInvoice(shown, entry)
 				if (!entry.detection) note('malformed XML file', `${shown}: ${entry.xml?.error ?? ''}`)
 			}
 		} catch (error) {

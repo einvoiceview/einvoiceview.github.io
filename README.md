@@ -24,12 +24,15 @@ What it does today:
   quotation and order PDFs, and Order-X
 - shows the other documents of the Peppol order family as documents too: order change, order
   response, order agreement, order cancellation, despatch advice and catalogue
-- checks an invoice against the published rules of EN 16931 and, where the invoice claims it, of
-  XRechnung 3.0, and lists the rules it breaks with the place in the document. The XML schema is
-  not checked; the rules assume a document that is valid against it
+- checks an invoice against the XML schema of its syntax (UBL 2.1 or CII D16B) and then against
+  the published rules of EN 16931 and, where the invoice claims it, of XRechnung 3.0. It lists
+  what breaks the schema with the line, and the rules that are broken with the place in the
+  document
 - shows any XML document as an outline of labelled values and as formatted XML
 
-The rule files are in [rules](rules), unchanged, each under the license of its publisher.
+The rule files and the schemas are in [rules](rules), unchanged, each under the license or notice
+of its publisher. The schema check is done by libxml2, compiled to WebAssembly
+([libxml2-wasm](https://github.com/jameslan/libxml2-wasm)).
 
 The interface is in German (`/`) and English (`/en/`).
 
@@ -47,7 +50,8 @@ The browser tests need a one-time `npx playwright install chromium`.
 
 `npm run survey -- <folder>` runs every PDF and XML file below a folder through the viewer's
 reading and recognition code and prints what it made of them. It is for checking the code against
-collections of sample documents.
+collections of sample documents. With `--check` it also checks every invoice against schema and
+rules.
 
 `npm run compare -- <folder>` checks the two invoice readers against each other on a collection
 that holds the same invoices in UBL and in CII, such as the XRechnung test suite.

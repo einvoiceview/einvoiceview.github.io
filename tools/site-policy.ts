@@ -19,7 +19,9 @@ import type { Plugin } from 'vite'
 
 const SHARED_DIRECTIVES = [
 	"default-src 'none'",
-	"script-src 'self'",
+	// 'wasm-unsafe-eval' lets the page compile WebAssembly that its own scripts carry: the XML
+	// schema check is libxml2 in that form. It does not allow eval, and no script from elsewhere.
+	"script-src 'self' 'wasm-unsafe-eval'",
 	"style-src 'self'",
 	"img-src 'self'",
 	"worker-src 'self'",
