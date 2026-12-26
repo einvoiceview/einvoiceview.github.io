@@ -1,0 +1,11 @@
+{
+    // The site itself: runs in the browser.
+    "extends": "@vue/tsconfig/tsconfig.dom.json",
+    "include": ["env.d.ts", "src/**/*", "src/**/*.vue"],
+    "compilerOptions": {
+        "noUncheckedIndexedAccess": true,
+        // Keeps the core modules runnable by Node without a build step (tools/survey.ts).
+        "erasableSyntaxOnly": true,
+        "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo"
+    }
+}

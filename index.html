@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de" data-root="./">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="referrer" content="no-referrer">
+		<meta name="color-scheme" content="light dark">
+		<title>E-Rechnung Viewer für XRechnung und ZUGFeRD</title>
+		<meta name="description" content="XRechnung, ZUGFeRD oder Factur-X im Browser öffnen und die enthaltenen Daten ansehen. Kostenlos und ohne Anmeldung. Die Datei wird nicht hochgeladen.">
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+	</head>
+	<body>
+		<header class="site-header">
+			<a class="brand" href="./">einvoiceview</a>
+			<nav aria-label="Sprache">
+				<a href="./en/" lang="en" hreflang="en">English</a>
+			</nav>
+		</header>
+		<main>
+			<section class="intro">
+				<h1>E-Rechnung Viewer</h1>
+				<p>
+					Öffnen Sie eine XRechnung, eine ZUGFeRD- oder Factur-X-Rechnung oder ein anderes
+					XML-Geschäftsdokument. Der Viewer zeigt, welche Dateien in einem PDF eingebettet sind,
+					erkennt das Format und stellt den Inhalt als Gliederung und als XML dar.
+				</p>
+				<p class="stage">Testversion. Die Ansicht als lesbarer Beleg folgt.</p>
+			</section>
+			<div id="app"></div>
+			<noscript>
+				<p class="notice">Der Viewer braucht JavaScript, weil er die Datei direkt in Ihrem Browser liest.</p>
+			</noscript>
+		</main>
+		<footer class="site-footer">
+			<a href="__REPOSITORY_URL__" rel="noopener">Quelltext</a>
+			<span>Lizenz: GPL-3.0-or-later</span>
+		</footer>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

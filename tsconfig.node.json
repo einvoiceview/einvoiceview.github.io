@@ -1,0 +1,23 @@
+{
+    // Build configuration and browser tests: run in Node.
+    "extends": "@tsconfig/node24/tsconfig.json",
+    "include": [
+        "vite.config.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/site-policy.ts",
+        "e2e/**/*.ts",
+        "tests/helpers/pdf.ts",
+        "tests/helpers/samples.ts"
+    ],
+    "compilerOptions": {
+        "module": "preserve",
+        "moduleResolution": "bundler",
+        "allowImportingTsExtensions": true,
+        "types": ["node"],
+        "noEmit": true,
+        "noUncheckedIndexedAccess": true,
+        "erasableSyntaxOnly": true,
+        "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
+    }
+}

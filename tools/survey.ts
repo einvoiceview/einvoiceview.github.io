@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Alexander Graef
+
+// Runs every PDF and XML file below the given folders through the viewer's own reading and
+// recognition code and prints what it made of them. For checking the code against collections of
+// sample documents:
+//
+//     npm run survey -- <folder> [<folder> ...]
+//
+// The files are only read. Nothing is written and nothing leaves the machine.
+
+import { readdirSync, readFileSync } from 'node:fs'
+import { extname, join, relative } from 'node:path'
+import process from 'node:process'
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { LoadError, loadFile, type LoadedEntry } from '../src/core/load.ts'
+import { installDomParser } from './node-dom.ts'
+
+installDomParser()
+
+const folders = process.argv.slice(2)
+if (folders.length === 0) {
+	console.error('usage: npm run survey -- <folder> [<folder> ...]')
+	process.exit(2)
+}
+
+function* filesBelow(folder: string): Generator<string> {
+	for (const entry of readdirSync(folder, { withFileTypes: true })) {
+		if (entry.name === '.git' || entry.name === 'node_modules') continue
+		const path = join(folder, entry.name)
+		if (entry.isDirectory()) {
+			yield* filesBelow(path)
+		} else if (['.pdf', '.xml'].includes(extname(entry.name).toLowerCase())) {
+			yield path
+		}
+	}
+}
+
+const counts = new Map<string, number>()
+const notes = new Map<string, string[]>()
+
+function count(key: string): void {
+	counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
+function note(key: string, detail: string): void {
+	const list = notes.get(key) ?? []
+	list.push(detail)
+	notes.set(key, list)
+}
+
+function describe(entry: LoadedEntry): string {
+	if (!entry.xml) return 'not XML'
+	if (!entry.detection) return 'malformed XML'
+	const { syntax, kind, profile, specification, rootName, rootNamespace } = entry.detection
+	if (kind === 'unknown') return `unknown XML: {${rootNamespace}}${rootName}`
+	return `${syntax} ${kind}: ${profile ?? `unnamed specification ${specification ?? '(none)'}`}`
+}
+
+const getPdfJs = () => Promise.resolve(pdfjs)
+
+for (const folder of folders) {
+	for (const path of filesBelow(folder)) {
+		const shown = relative(folder, path)
+		try {
+			const file = await loadFile(shown, new Uint8Array(readFileSync(path)), getPdfJs)
+			if (file.kind === 'pdf') {
+				count(`PDF with ${file.entries.length === 0 ? 'no' : file.entries.length === 1 ? 'one' : 'several'} embedded file(s)`)
+				if (file.entries.length === 0) continue
+				const main = file.entries[file.preferred]!
+				const known = main.detection !== null && main.detection.kind !== 'unknown'
+				count(`  in PDF: ${describe(main)}`)
+				if (!known) note('PDF whose embedded files hold no known document', `${shown}: ${file.entries.map((entry) => entry.name).join(', ')}`)
+			} else {
+				const entry = file.entries[0]!
+				count(`XML file: ${describe(entry)}`)
+				if (!entry.detection) note('malformed XML file', `${shown}: ${entry.xml?.error ?? ''}`)
+			}
+		} catch (error) {
+			const reason = error instanceof LoadError ? error.reason : String(error)
+			count(`failed: ${reason}`)
+			note(`failed: ${reason}`, shown)
+		}
+	}
+}
+
+console.log('\nWhat the files were recognized as:\n')
+for (const [key, value] of [...counts].sort(([a], [b]) => a.localeCompare(b))) {
+	console.log(`${String(value).padStart(6)}  ${key}`)
+}
+for (const [key, list] of notes) {
+	console.log(`\n${key} (${list.length}):`)
+	for (const detail of list.slice(0, 25)) {
+		console.log(`  ${detail}`)
+	}
+	if (list.length > 25) console.log(`  and ${list.length - 25} more`)
+}

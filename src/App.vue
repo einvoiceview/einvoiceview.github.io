@@ -1,0 +1,190 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Alexander Graef -->
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import DetectionSummary from './components/DetectionSummary.vue'
+import DropZone from './components/DropZone.vue'
+import EntryList from './components/EntryList.vue'
+import XmlOutline from './components/XmlOutline.vue'
+import XmlSource from './components/XmlSource.vue'
+import { LoadError, loadFile, type LoadedEntry, type LoadedFile } from './core/load.ts'
+import { t } from './i18n.ts'
+import { loadPdfJs } from './pdfjs.ts'
+
+type State =
+	| { status: 'idle' }
+	| { status: 'loading'; name: string }
+	| { status: 'failed'; name: string; message: string }
+	| { status: 'loaded'; file: LoadedFile }
+
+// Shallow: a loaded file holds parsed XML documents, which Vue must not wrap.
+const state = shallowRef<State>({ status: 'idle' })
+const selected = ref(0)
+const view = ref<'outline' | 'source'>('outline')
+const dragging = ref(false)
+
+const file = computed(() => (state.value.status === 'loaded' ? state.value.file : null))
+const entry = computed<LoadedEntry | null>(() => file.value?.entries[selected.value] ?? null)
+
+// What cannot be shown as a document is shown as text, up to this many characters.
+const PLAIN_TEXT_LIMIT = 200_000
+
+// Each opened file gets a number, so that a slow file cannot overwrite the one opened after it.
+let run = 0
+
+function describe(error: unknown): string {
+	if (error instanceof LoadError) {
+		if (error.reason === 'unsupported') return t.errorUnsupported
+		if (error.reason === 'pdf-password') return t.errorPdfPassword
+		return t.errorPdfInvalid
+	}
+	return t.errorUnexpected
+}
+
+async function open(input: File): Promise<void> {
+	const current = ++run
+	state.value = { status: 'loading', name: input.name }
+	try {
+		const bytes = new Uint8Array(await input.arrayBuffer())
+		const loaded = await loadFile(input.name, bytes, loadPdfJs)
+		if (current !== run) return
+		selected.value = loaded.preferred
+		view.value = 'outline'
+		state.value = { status: 'loaded', file: loaded }
+	} catch (error) {
+		if (current !== run) return
+		state.value = { status: 'failed', name: input.name, message: describe(error) }
+	}
+}
+
+function select(index: number): void {
+	selected.value = index
+	view.value = 'outline'
+}
+
+function download(target: LoadedEntry): void {
+	const url = URL.createObjectURL(new Blob([target.bytes.slice()], { type: 'application/octet-stream' }))
+	const link = document.createElement('a')
+	link.href = url
+	// the name comes out of the PDF: nothing in it may act as a path
+	link.download = target.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_') || 'file'
+	link.click()
+	window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+// A file can be dropped anywhere on the page. Without these handlers a drop beside the marked
+// area would make the browser leave the viewer and open the file itself.
+let dragDepth = 0
+
+function carriesFiles(event: DragEvent): boolean {
+	return Array.from(event.dataTransfer?.types ?? []).includes('Files')
+}
+
+function onDragEnter(event: DragEvent): void {
+	if (!carriesFiles(event)) return
+	event.preventDefault()
+	dragDepth++
+	dragging.value = true
+}
+
+function onDragOver(event: DragEvent): void {
+	if (!carriesFiles(event)) return
+	event.preventDefault()
+	if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+}
+
+function onDragLeave(event: DragEvent): void {
+	if (!carriesFiles(event)) return
+	dragDepth = Math.max(0, dragDepth - 1)
+	if (dragDepth === 0) dragging.value = false
+}
+
+function onDrop(event: DragEvent): void {
+	if (!carriesFiles(event)) return
+	event.preventDefault()
+	dragDepth = 0
+	dragging.value = false
+	const dropped = event.dataTransfer?.files[0]
+	if (dropped) void open(dropped)
+}
+
+onMounted(() => {
+	window.addEventListener('dragenter', onDragEnter)
+	window.addEventListener('dragover', onDragOver)
+	window.addEventListener('dragleave', onDragLeave)
+	window.addEventListener('drop', onDrop)
+})
+
+onBeforeUnmount(() => {
+	window.removeEventListener('dragenter', onDragEnter)
+	window.removeEventListener('dragover', onDragOver)
+	window.removeEventListener('dragleave', onDragLeave)
+	window.removeEventListener('drop', onDrop)
+})
+</script>
+
+<template>
+	<DropZone :compact="state.status === 'loaded'" :dragging="dragging" @file="open" />
+
+	<p v-if="state.status === 'loading'" class="status" role="status">{{ state.name }}: {{ t.loading }}</p>
+
+	<div v-else-if="state.status === 'failed'" class="notice notice-error" role="alert">
+		<strong>{{ state.name }}</strong>
+		<p>{{ state.message }}</p>
+	</div>
+
+	<section v-else-if="file" class="file" aria-live="polite">
+		<h2 class="file-name">{{ file.name }}</h2>
+
+		<p v-if="file.kind === 'pdf' && file.entries.length === 0" class="notice">{{ t.pdfNoAttachments }}</p>
+
+		<EntryList
+			v-if="file.kind === 'pdf' && file.entries.length > 0"
+			:entries="file.entries"
+			:selected="selected"
+			@select="select"
+			@download="download"
+		/>
+
+		<template v-if="entry">
+			<p v-if="!entry.xml" class="notice">{{ t.notXml }}</p>
+
+			<template v-else-if="entry.xml.document && entry.detection">
+				<DetectionSummary :detection="entry.detection" />
+
+				<div class="tabs" role="tablist">
+					<button
+						type="button"
+						role="tab"
+						class="tab"
+						:aria-selected="view === 'outline'"
+						@click="view = 'outline'"
+					>
+						{{ t.viewOutline }}
+					</button>
+					<button
+						type="button"
+						role="tab"
+						class="tab"
+						:aria-selected="view === 'source'"
+						@click="view = 'source'"
+					>
+						{{ t.viewSource }}
+					</button>
+				</div>
+
+				<XmlOutline v-if="view === 'outline'" :key="`outline-${selected}`" :xml="entry.xml.document" />
+				<XmlSource v-else :key="`source-${selected}`" :xml="entry.xml.document" />
+			</template>
+
+			<template v-else>
+				<div class="notice notice-error" role="alert">
+					<p>{{ t.xmlMalformed }}</p>
+					<p class="notice-detail">{{ entry.xml.error }}</p>
+				</div>
+				<pre class="source-code">{{ entry.xml.text.slice(0, PLAIN_TEXT_LIMIT) }}</pre>
+			</template>
+		</template>
+	</section>
+</template>

@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Alexander Graef
+
+// The texts of the viewer in German and English. Each language has its own page (/ and /en/),
+// and the page's lang attribute says which texts to use.
+
+import type { Detection, DocumentKind, Syntax } from './core/detect.ts'
+import type { LoadedEntry } from './core/load.ts'
+
+export type Locale = 'de' | 'en'
+
+export interface Messages {
+	dropTitle: string
+	dropChoose: string
+	dropAgain: string
+	dropPrivacy: string
+	loading: string
+	framed: string
+	errorUnsupported: string
+	errorPdfPassword: string
+	errorPdfInvalid: string
+	errorUnexpected: string
+	pdfNoAttachments: string
+	embeddedFiles: string
+	download: string
+	otherFile: string
+	malformedXml: string
+	notXml: string
+	xmlMalformed: string
+	viewOutline: string
+	viewSource: string
+	expandAll: string
+	collapseAll: string
+	sourceShortened(shown: number, total: number): string
+	charactersOmitted(count: number): string
+	fieldKind: string
+	fieldSyntax: string
+	fieldProfile: string
+	fieldSpecification: string
+	fieldProcess: string
+	fieldTypeCode: string
+	fieldRoot: string
+	kind: Record<DocumentKind, string>
+	syntax: Record<Syntax, string>
+	otherUbl(type: string): string
+	unitBytes: string
+}
+
+const de: Messages = {
+	dropTitle: 'PDF oder XML hier ablegen',
+	dropChoose: 'Datei auswählen',
+	dropAgain: 'Andere Datei öffnen',
+	dropPrivacy: 'Die Datei wird in Ihrem Browser verarbeitet und nicht hochgeladen.',
+	loading: 'Die Datei wird gelesen.',
+	framed: 'Der Viewer läuft nicht innerhalb einer anderen Seite.',
+	errorUnsupported: 'Diese Datei ist weder ein PDF noch eine XML-Datei.',
+	errorPdfPassword: 'Dieses PDF ist mit einem Kennwort geschützt und kann nicht gelesen werden.',
+	errorPdfInvalid: 'Dieses PDF ist beschädigt und kann nicht gelesen werden.',
+	errorUnexpected: 'Die Datei konnte nicht gelesen werden.',
+	pdfNoAttachments: 'Dieses PDF enthält keine eingebetteten Dateien, also auch keine maschinenlesbaren Rechnungsdaten.',
+	embeddedFiles: 'Eingebettete Dateien',
+	download: 'Herunterladen',
+	otherFile: 'Keine XML-Datei',
+	malformedXml: 'Fehlerhaftes XML',
+	notXml: 'Diese Datei ist keine XML-Datei. Sie können sie herunterladen.',
+	xmlMalformed: 'Diese XML-Datei ist fehlerhaft und lässt sich nicht als Dokument lesen.',
+	viewOutline: 'Gliederung',
+	viewSource: 'XML',
+	expandAll: 'Alles aufklappen',
+	collapseAll: 'Alles zuklappen',
+	sourceShortened: (shown, total) => `Die Anzeige endet nach ${shown} von ${total} Zeilen.`,
+	charactersOmitted: (count) => `${count} weitere Zeichen`,
+	fieldKind: 'Dokumentart',
+	fieldSyntax: 'Format',
+	fieldProfile: 'Profil',
+	fieldSpecification: 'Spezifikation',
+	fieldProcess: 'Geschäftsprozess',
+	fieldTypeCode: 'Belegartcode',
+	fieldRoot: 'Wurzelelement',
+	kind: {
+		invoice: 'Rechnung',
+		creditNote: 'Gutschrift',
+		order: 'Bestellung',
+		orderChange: 'Bestelländerung',
+		orderResponse: 'Bestellantwort',
+		orderCancellation: 'Bestellstornierung',
+		despatchAdvice: 'Lieferavis',
+		receiptAdvice: 'Wareneingangsmeldung',
+		catalogue: 'Katalog',
+		applicationResponse: 'Rückmeldung',
+		otherUbl: 'UBL-Dokument',
+		unknown: 'Unbekanntes XML-Dokument',
+	},
+	syntax: {
+		cii: 'UN/CEFACT Cross Industry Invoice (CII)',
+		cio: 'UN/CEFACT Cross Industry Order (Order-X)',
+		zugferd1: 'ZUGFeRD 1.0',
+		ubl: 'UBL 2',
+		unknown: 'XML',
+	},
+	otherUbl: (type) => `UBL-Dokument „${type}“`,
+	unitBytes: 'Bytes',
+}
+
+const en: Messages = {
+	dropTitle: 'Drop a PDF or XML file here',
+	dropChoose: 'Choose a file',
+	dropAgain: 'Open another file',
+	dropPrivacy: 'The file is processed in your browser and is not uploaded.',
+	loading: 'Reading the file.',
+	framed: 'The viewer does not run inside another page.',
+	errorUnsupported: 'This file is neither a PDF nor an XML file.',
+	errorPdfPassword: 'This PDF is protected by a password and cannot be read.',
+	errorPdfInvalid: 'This PDF is damaged and cannot be read.',
+	errorUnexpected: 'The file could not be read.',
+	pdfNoAttachments: 'This PDF has no embedded files, so it holds no machine-readable invoice data.',
+	embeddedFiles: 'Embedded files',
+	download: 'Download',
+	otherFile: 'Not an XML file',
+	malformedXml: 'Malformed XML',
+	notXml: 'This file is not an XML file. You can download it.',
+	xmlMalformed: 'This XML file is malformed and cannot be read as a document.',
+	viewOutline: 'Outline',
+	viewSource: 'XML',
+	expandAll: 'Expand all',
+	collapseAll: 'Collapse all',
+	sourceShortened: (shown, total) => `The display ends after ${shown} of ${total} lines.`,
+	charactersOmitted: (count) => `${count} more characters`,
+	fieldKind: 'Document type',
+	fieldSyntax: 'Format',
+	fieldProfile: 'Profile',
+	fieldSpecification: 'Specification',
+	fieldProcess: 'Business process',
+	fieldTypeCode: 'Document type code',
+	fieldRoot: 'Root element',
+	kind: {
+		invoice: 'Invoice',
+		creditNote: 'Credit note',
+		order: 'Order',
+		orderChange: 'Order change',
+		orderResponse: 'Order response',
+		orderCancellation: 'Order cancellation',
+		despatchAdvice: 'Despatch advice',
+		receiptAdvice: 'Receipt advice',
+		catalogue: 'Catalogue',
+		applicationResponse: 'Application response',
+		otherUbl: 'UBL document',
+		unknown: 'Unrecognized XML document',
+	},
+	syntax: {
+		cii: 'UN/CEFACT Cross Industry Invoice (CII)',
+		cio: 'UN/CEFACT Cross Industry Order (Order-X)',
+		zugferd1: 'ZUGFeRD 1.0',
+		ubl: 'UBL 2',
+		unknown: 'XML',
+	},
+	otherUbl: (type) => `UBL document "${type}"`,
+	unitBytes: 'bytes',
+}
+
+export const locale: Locale = document.documentElement.lang.toLowerCase().startsWith('en') ? 'en' : 'de'
+
+export const t: Messages = locale === 'en' ? en : de
+
+const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
+
+export function formatSize(bytes: number): string {
+	if (bytes < 1024) return `${number.format(bytes)} ${t.unitBytes}`
+	if (bytes < 1024 * 1024) return `${number.format(bytes / 1024)} KB`
+	return `${number.format(bytes / (1024 * 1024))} MB`
+}
+
+export function kindLabel(detection: Detection): string {
+	return detection.kind === 'otherUbl' ? t.otherUbl(detection.rootName) : t.kind[detection.kind]
+}
+
+/** One line that says what an embedded file is. */
+export function describeEntry(entry: LoadedEntry): string {
+	if (!entry.xml) return t.otherFile
+	if (!entry.detection) return t.malformedXml
+	return [kindLabel(entry.detection), entry.detection.profile].filter(Boolean).join(', ')
+}

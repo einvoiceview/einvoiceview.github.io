@@ -1,0 +1,11 @@
+{
+    // Unit tests and the survey tool: run in Node, but use the browser's DOM types for XML.
+    "extends": ["./tsconfig.app.json", "./tsconfig.node.json"],
+    "include": ["tests/**/*.ts", "tools/survey.ts", "tools/node-dom.ts", "env.d.ts"],
+    "exclude": [],
+    "compilerOptions": {
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "types": ["node"],
+        "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.vitest.tsbuildinfo"
+    }
+}

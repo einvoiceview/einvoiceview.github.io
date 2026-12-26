@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Alexander Graef
+
+import { Buffer } from 'node:buffer'
+import { expect, test, type Page } from '@playwright/test'
+import { buildPdf } from '../tests/helpers/pdf.ts'
+import { ciiInvoice, ublOrder } from '../tests/helpers/samples.ts'
+
+// Everything the browser complains about: script errors and refusals by the site's own policy.
+function watchProblems(page: Page): string[] {
+	const problems: string[] = []
+	page.on('pageerror', (error) => problems.push(String(error)))
+	page.on('console', (message) => {
+		if (message.type() === 'error') problems.push(message.text())
+	})
+	return problems
+}
+
+function xmlFile(name: string, content: string) {
+	return { name, mimeType: 'text/xml', buffer: Buffer.from(content) }
+}
+
+test('an XML invoice is recognized and shown as outline and as XML', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung Viewer')
+
+	const invoice = ciiInvoice('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('rechnung.xml', invoice))
+
+	const summary = page.locator('.summary')
+	await expect(summary).toContainText('Rechnung')
+	await expect(summary).toContainText('ZUGFeRD 2 / Factur-X EXTENDED')
+	await expect(summary).toContainText('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')
+
+	await expect(page.locator('.outline-tree')).toContainText('Beispiel Lieferant GmbH')
+
+	await page.getByRole('tab', { name: 'XML' }).click()
+	await expect(page.locator('.source-code')).toContainText('<ram:Name>Muster Kunde AG</ram:Name>')
+
+	expect(problems).toEqual([])
+})
+
+test('a PDF lists every embedded file and shows the order among them', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+
+	const pdf = buildPdf(
+		[
+			{ name: 'A-2026-0042_ubl_bis3.xml', content: ublOrder() },
+			{ name: 'A-2026-0042.txt', content: 'plain text' },
+		],
+		{ nestedNameTree: true },
+	)
+	await page
+		.locator('input[type=file]')
+		.setInputFiles({ name: 'angebot.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) })
+
+	const entries = page.locator('.entry')
+	await expect(entries).toHaveCount(2)
+	await expect(entries.nth(0)).toContainText('A-2026-0042.txt')
+	await expect(entries.nth(0)).toContainText('Keine XML-Datei')
+	await expect(entries.nth(1)).toContainText('A-2026-0042_ubl_bis3.xml')
+	await expect(entries.nth(1)).toContainText('Bestellung, Peppol BIS 3 (order)')
+
+	// the order is shown at once, although it is the second file and has no standard name
+	await expect(page.locator('.summary-kind')).toHaveText('Bestellung')
+	await expect(page.locator('.outline-tree')).toContainText('Beispielartikel')
+
+	const download = page.waitForEvent('download')
+	await entries.nth(1).getByRole('button', { name: 'Herunterladen' }).click()
+	expect((await download).suggestedFilename()).toBe('A-2026-0042_ubl_bis3.xml')
+
+	expect(problems).toEqual([])
+})
+
+test('a file that is neither PDF nor XML is refused with a message', async ({ page }) => {
+	await page.goto('./')
+	await page
+		.locator('input[type=file]')
+		.setInputFiles({ name: 'notiz.txt', mimeType: 'text/plain', buffer: Buffer.from('Nur Text') })
+	await expect(page.getByRole('alert')).toContainText('weder ein PDF noch eine XML-Datei')
+})
+
+test('the English page speaks English', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./en/')
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-invoice viewer')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('order.xml', ublOrder()))
+	await expect(page.locator('.summary-kind')).toHaveText('Order')
+	await page.getByRole('link', { name: 'Deutsch' }).click()
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung Viewer')
+	expect(problems).toEqual([])
+})
+
+test('the page cannot open connections, and the service worker adds the policy as a header', async ({ page }) => {
+	await page.goto('./')
+
+	// the policy in the page's <meta> tag: no request of the page's own making gets out
+	const outcome = await page.evaluate(async () => {
+		const attempt = (url: string) => fetch(url).then(() => 'sent', () => 'refused')
+		return { elsewhere: await attempt('https://example.com/'), here: await attempt(location.href) }
+	})
+	expect(outcome).toEqual({ elsewhere: 'refused', here: 'refused' })
+
+	// once the worker is in charge, every page arrives with the policy as a real header
+	await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+	const response = await page.reload()
+	const policy = response?.headers()['content-security-policy'] ?? ''
+	expect(policy).toContain("default-src 'none'")
+	expect(policy).toContain("frame-ancestors 'none'")
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung Viewer')
+})

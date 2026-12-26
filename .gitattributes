@@ -1,0 +1,6 @@
+# Normalize text files to LF in the repository; check out with the platform's native line endings.
+* text=auto
+
+*.pdf     binary
+*.png     binary
+*.ico     binary

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-root="../">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="referrer" content="no-referrer">
+		<meta name="color-scheme" content="light dark">
+		<title>E-invoice viewer for XRechnung and ZUGFeRD</title>
+		<meta name="description" content="Open an XRechnung, ZUGFeRD or Factur-X invoice in the browser and look at the data it holds. Free, no sign-up. The file is not uploaded.">
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+	</head>
+	<body>
+		<header class="site-header">
+			<a class="brand" href="../en/">einvoiceview</a>
+			<nav aria-label="Language">
+				<a href="../" lang="de" hreflang="de">Deutsch</a>
+			</nav>
+		</header>
+		<main>
+			<section class="intro">
+				<h1>E-invoice viewer</h1>
+				<p>
+					Open an XRechnung, a ZUGFeRD or Factur-X invoice, or another XML business document.
+					The viewer shows which files are embedded in a PDF, recognizes the format and presents
+					the content as an outline and as XML.
+				</p>
+				<p class="stage">Test version. The view as a readable document will follow.</p>
+			</section>
+			<div id="app"></div>
+			<noscript>
+				<p class="notice">The viewer needs JavaScript, because it reads the file right in your browser.</p>
+			</noscript>
+		</main>
+		<footer class="site-footer">
+			<a href="__REPOSITORY_URL__" rel="noopener">Source code</a>
+			<span>License: GPL-3.0-or-later</span>
+		</footer>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>
