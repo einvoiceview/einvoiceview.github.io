@@ -6,6 +6,7 @@
 
 import type { Detection, DocumentKind, Syntax } from './core/detect.ts'
 import type { LoadedEntry } from './core/load.ts'
+import type { Severity } from './core/validation/schematron.ts'
 
 export type Locale = 'de' | 'en'
 
@@ -30,6 +31,17 @@ export interface Messages {
 	viewDocument: string
 	viewOutline: string
 	viewSource: string
+	viewCheck: string
+	checkRunning: string
+	checkFailed: string
+	checkClean: string
+	checkCounts(errors: number, warnings: number, notes: number): string
+	checkAgainst: string
+	checkRuleSet(title: string, version: string, checks: number): string
+	checkSchemaNote: string
+	checkMorePlaces(count: number): string
+	checkUnevaluated: string
+	severity: Record<Severity, string>
 	expandAll: string
 	collapseAll: string
 	sourceShortened(shown: number, total: number): string
@@ -68,6 +80,26 @@ const de: Messages = {
 	viewDocument: 'Beleg',
 	viewOutline: 'Gliederung',
 	viewSource: 'XML',
+	viewCheck: 'Prüfung',
+	checkRunning: 'Die Regeln werden geprüft. Das dauert einen Moment.',
+	checkFailed: 'Die Prüfung konnte nicht ausgeführt werden.',
+	checkClean: 'Kein Verstoß gegen die geprüften Regeln gefunden.',
+	checkCounts: (errors, warnings, notes) =>
+		[
+			errors > 0 ? errors + ' Fehler' : '',
+			warnings > 0 ? warnings + (warnings === 1 ? ' Warnung' : ' Warnungen') : '',
+			notes > 0 ? notes + (notes === 1 ? ' Hinweis' : ' Hinweise') : '',
+		]
+			.filter(Boolean)
+			.join(', '),
+	checkAgainst: 'Geprüft gegen',
+	checkRuleSet: (title, version, checks) => title + ', Regeln ' + version + ' (' + checks + ' Prüfungen)',
+	checkSchemaNote:
+		'Das XML-Schema wird hier nicht geprüft. Die Regeln setzen ein Dokument voraus, das dem Schema entspricht.',
+	checkMorePlaces: (count) => 'und ' + count + (count === 1 ? ' weitere Stelle' : ' weitere Stellen'),
+	checkUnevaluated:
+		'Diese Regeln ließen sich nicht auswerten. Das geschieht meist, wenn das Dokument nicht dem XML-Schema entspricht.',
+	severity: { fatal: 'Fehler', warning: 'Warnung', information: 'Hinweis' },
 	expandAll: 'Alles aufklappen',
 	collapseAll: 'Alles zuklappen',
 	sourceShortened: (shown, total) => `Die Anzeige endet nach ${shown} von ${total} Zeilen.`,
@@ -126,6 +158,25 @@ const en: Messages = {
 	viewDocument: 'Document',
 	viewOutline: 'Outline',
 	viewSource: 'XML',
+	viewCheck: 'Check',
+	checkRunning: 'Checking the rules. This takes a moment.',
+	checkFailed: 'The check could not be run.',
+	checkClean: 'No violation of the checked rules found.',
+	checkCounts: (errors, warnings, notes) =>
+		[
+			errors > 0 ? errors + (errors === 1 ? ' error' : ' errors') : '',
+			warnings > 0 ? warnings + (warnings === 1 ? ' warning' : ' warnings') : '',
+			notes > 0 ? notes + (notes === 1 ? ' note' : ' notes') : '',
+		]
+			.filter(Boolean)
+			.join(', '),
+	checkAgainst: 'Checked against',
+	checkRuleSet: (title, version, checks) => title + ', rules ' + version + ' (' + checks + ' checks)',
+	checkSchemaNote: 'The XML schema is not checked here. The rules assume a document that is valid against it.',
+	checkMorePlaces: (count) => 'and ' + count + (count === 1 ? ' more place' : ' more places'),
+	checkUnevaluated:
+		'These rules could not be evaluated. That mostly happens when the document is not valid against the XML schema.',
+	severity: { fatal: 'Error', warning: 'Warning', information: 'Note' },
 	expandAll: 'Expand all',
 	collapseAll: 'Collapse all',
 	sourceShortened: (shown, total) => `The display ends after ${shown} of ${total} lines.`,

@@ -150,6 +150,36 @@ test('the other documents of the order family open as documents too', async ({ p
 	expect(problems).toEqual([])
 })
 
+test('an invoice can be checked against the published rules', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('xrechnung.xml', pairedUblInvoice))
+
+	// the check starts when its tab is opened, and loads the engine and the rules only then
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	const summary = page.locator('.check-summary')
+	await expect(summary).toContainText('2 Fehler', { timeout: 30_000 })
+	await expect(summary).toContainText('EN 16931, Regeln 1.3.17.1 (982 Prüfungen)')
+	await expect(summary).toContainText('XRechnung 3.0, Regeln 2.6.0 (77 Prüfungen)')
+	await expect(summary).toContainText('Das XML-Schema wird hier nicht geprüft')
+
+	// the invented invoice breaks two rules: the type of its attachment and the missing business process
+	await expect(page.locator('.finding-id')).toHaveText(['BR-CL-24', 'PEPPOL-EN16931-R001'])
+	await expect(page.locator('.finding').first()).toContainText('/Invoice/cac:AdditionalDocumentReference')
+
+	// coming back to the tab shows the same result without checking again
+	await page.getByRole('tab', { name: 'Beleg' }).click()
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(summary).toContainText('2 Fehler')
+
+	// there are no rules here for an order, so no check is offered
+	await page.locator('input[type=file]').setInputFiles(xmlFile('order.xml', fullUblOrder))
+	await expect(page.locator('.doc-type')).toHaveText('Bestellung')
+	await expect(page.getByRole('tab', { name: 'Prüfung' })).toHaveCount(0)
+
+	expect(problems).toEqual([])
+})
+
 test('a file that is neither PDF nor XML is refused with a message', async ({ page }) => {
 	await page.goto('./')
 	await page

@@ -745,6 +745,113 @@ summary:focus-visible {
 	overflow-wrap: anywhere;
 }
 
+/* The check against the published rules */
+
+.check-summary {
+	margin: 0.75rem 0;
+	padding: 1rem;
+	border: 1px solid var(--border);
+	border-left: 5px solid var(--muted);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
+.check-summary p {
+	margin: 0;
+}
+
+.check-clean {
+	border-left-color: var(--code-value);
+}
+
+.check-errors {
+	border-left-color: var(--error);
+}
+
+.check-result {
+	font-size: 1.15rem;
+	font-weight: 600;
+}
+
+.check-scope {
+	margin-top: 0.4rem !important;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.check-findings,
+.finding-places,
+.check-unevaluated ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.finding {
+	margin: 0.5rem 0;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--border);
+	border-left: 5px solid var(--muted);
+	border-radius: 0.5rem;
+	background: var(--surface);
+}
+
+.finding p {
+	margin: 0;
+}
+
+.finding-fatal {
+	border-left-color: var(--error);
+}
+
+.finding-warning {
+	border-left-color: var(--code-attribute);
+}
+
+.finding-head {
+	display: flex;
+	gap: 0.75rem;
+	align-items: baseline;
+}
+
+.finding-severity {
+	font-weight: 600;
+}
+
+.finding-fatal .finding-severity {
+	color: var(--error);
+}
+
+.finding-id {
+	font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+	font-size: 0.85rem;
+	color: var(--muted);
+}
+
+.finding-places {
+	margin-top: 0.3rem;
+	color: var(--muted);
+}
+
+.check-unevaluated {
+	margin: 1rem 0;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background: var(--surface);
+	font-size: 0.9rem;
+}
+
+.check-unevaluated p {
+	margin: 0 0 0.4rem;
+}
+
+.check-unevaluated li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.75rem;
+}
+
 @media print {
 	.drop,
 	.site-header nav,

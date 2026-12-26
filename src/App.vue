@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import DetectionSummary from './components/DetectionSummary.vue'
 import DropZone from './components/DropZone.vue'
 import EntryList from './components/EntryList.vue'
+import ValidationView from './components/ValidationView.vue'
 import CatalogueView from './components/invoice/CatalogueView.vue'
 import DespatchView from './components/invoice/DespatchView.vue'
 import InvoiceView from './components/invoice/InvoiceView.vue'
@@ -13,6 +14,7 @@ import OrderView from './components/invoice/OrderView.vue'
 import XmlOutline from './components/XmlOutline.vue'
 import XmlSource from './components/XmlSource.vue'
 import { hasDocumentView, LoadError, loadFile, type LoadedEntry, type LoadedFile } from './core/load.ts'
+import { applicableRuleSets } from './core/validation/rule-sets.ts'
 import { t } from './i18n.ts'
 import { loadPdfJs } from './pdfjs.ts'
 import { downloadBytes } from './view/download.ts'
@@ -26,11 +28,14 @@ type State =
 // Shallow: a loaded file holds parsed XML documents, which Vue must not wrap.
 const state = shallowRef<State>({ status: 'idle' })
 const selected = ref(0)
-const view = ref<'document' | 'outline' | 'source'>('outline')
+const view = ref<'document' | 'outline' | 'source' | 'check'>('outline')
 const dragging = ref(false)
 
 const file = computed(() => (state.value.status === 'loaded' ? state.value.file : null))
 const entry = computed<LoadedEntry | null>(() => file.value?.entries[selected.value] ?? null)
+
+// The check is offered where there are published rules for what the document says it is.
+const checkable = computed(() => !!entry.value?.detection && applicableRuleSets(entry.value.detection).length > 0)
 
 // What cannot be shown as a document is shown as text, up to this many characters.
 const PLAIN_TEXT_LIMIT = 200_000
@@ -181,6 +186,16 @@ onBeforeUnmount(() => {
 					>
 						{{ t.viewSource }}
 					</button>
+					<button
+						v-if="checkable"
+						type="button"
+						role="tab"
+						class="tab"
+						:aria-selected="view === 'check'"
+						@click="view = 'check'"
+					>
+						{{ t.viewCheck }}
+					</button>
 				</div>
 
 				<InvoiceView
@@ -208,6 +223,12 @@ onBeforeUnmount(() => {
 					:detection="entry.detection"
 				/>
 				<XmlOutline v-else-if="view === 'outline'" :key="`outline-${selected}`" :xml="entry.xml.document" />
+				<ValidationView
+					v-else-if="view === 'check'"
+					:key="`check-${selected}`"
+					:xml="entry.xml.document"
+					:detection="entry.detection"
+				/>
 				<XmlSource v-else :key="`source-${selected}`" :xml="entry.xml.document" />
 			</template>
 

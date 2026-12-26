@@ -14,9 +14,11 @@
         "test:e2e": "playwright test",
         "check": "npm run type-check && npm run test",
         "survey": "node tools/survey.ts",
-        "compare": "node tools/compare.ts"
+        "compare": "node tools/compare.ts",
+        "reference": "node tools/reference.ts"
     },
     "dependencies": {
+        "fontoxpath": "^3.34.0",
         "pdfjs-dist": "^6.5.438",
         "vue": "^3.5.48"
     },
@@ -28,10 +30,12 @@
         "@vitejs/plugin-vue": "^6.1.2",
         "@vue/tsconfig": "^0.9.1",
         "jsdom": "^31.3.0",
+        "saxon-js": "^2.7.0",
         "typescript": "~6.0.3",
         "vite": "^8.4.6",
         "vitest": "^5.1.2",
-        "vue-tsc": "^3.4.5"
+        "vue-tsc": "^3.4.5",
+        "xslt3": "^2.7.0"
     },
     "engines": {
         "node": "^24.15.0 || >=26.0.0"

@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Alexander Graef
+
+import { describe, expect, it } from 'vitest'
+import { detect, type Detection } from '../src/core/detect.ts'
+import { describeLocation, validate } from '../src/core/validation/evaluate.ts'
+import { validateDocument } from '../src/core/validation/index.ts'
+import { repairNumbers } from '../src/core/validation/repairs.ts'
+import { applicableRuleSets } from '../src/core/validation/rule-sets.ts'
+import { compileRules, contextToSelection } from '../src/core/validation/schematron.ts'
+import { parseXml } from '../src/core/xml.ts'
+import { groupFindings, summarize } from '../src/view/validation-view.ts'
+import { loadRulesFromDisk } from '../tools/node-rules.ts'
+import { pairedCiiInvoice, pairedUblInvoice } from './helpers/invoices.ts'
+import { ciiInvoice, ublOrder } from './helpers/samples.ts'
+
+function parse(text: string): Document {
+	const parsed = parseXml(new TextEncoder().encode(text))
+	if (!parsed.document) throw new Error(`sample is not well-formed: ${parsed.error}`)
+	return parsed.document
+}
+
+// A small rule file that uses everything the published ones use: variables with global scope, a
+// helper function written in XSLT, an assertion with a value in its message, a report, the three
+// severities, and two rules in one pattern of which only the first that matches applies.
+const RULES = `<?xml version="1.0" encoding="UTF-8"?>
+<schema xmlns="http://purl.oclc.org/dsdl/schematron" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" queryBinding="xslt2">
+	<ns prefix="t" uri="urn:test"/>
+	<ns prefix="f" uri="functions"/>
+	<let name="limit" value="10"/>
+	<xsl:function name="f:checksum" as="xs:boolean">
+		<xsl:param name="digits" as="xs:string"/>
+		<xsl:variable name="clean" select="translate($digits, ' ', '')"/>
+		<xsl:sequence select="xs:integer($clean) mod 97 = 1"/>
+	</xsl:function>
+	<pattern id="items">
+		<rule context="t:item[@kind = 'special']">
+			<assert id="S-1" flag="warning" test="@price">The special item <value-of select="@id"/> has no price.</assert>
+		</rule>
+		<rule context="t:item">
+			<assert id="I-1" test="xs:decimal(@price) le $limit">The element <name/> costs more than <value-of select="$limit"/>.</assert>
+			<report id="I-2" flag="information" test="@note">The item has a note.</report>
+		</rule>
+	</pattern>
+	<pattern id="totals">
+		<let name="rounding" value="0.01"/>
+		<rule context="/t:list">
+			<let name="total" value="sum(t:item/xs:decimal(@price))"/>
+			<assert id="L-1" test="$total + $rounding = xs:decimal(@total)">The total is wrong.</assert>
+		</rule>
+		<rule context="t:account">
+			<assert id="B-1" test="f:checksum(string(.))">The checksum is wrong.</assert>
+			<assert id="B-2" test="format-integer(xs:integer(@branch), '000') = @padded">The branch is not padded.</assert>
+		</rule>
+	</pattern>
+</schema>`
+
+const NS = 'xmlns="urn:test"'
+
+async function check(document: string) {
+	const rules = compileRules('test', RULES)
+	const result = await validate(rules, parse(document))
+	return {
+		failed: result.findings.map((finding) => finding.id),
+		findings: result.findings,
+		unevaluated: result.unevaluated.map((entry) => entry.id),
+	}
+}
+
+describe('the rule evaluator', () => {
+	it('passes a document that meets every rule', async () => {
+		const result = await check(`<list ${NS} total="0.31"><item price="0.1"/><item price="0.2"/></list>`)
+		expect(result).toMatchObject({ failed: [], unevaluated: [] })
+	})
+
+	it('reports a failed assertion with its severity, text and place', async () => {
+		const result = await check(`<list ${NS} total="12.01"><item price="1"/><item price="11"/></list>`)
+		expect(result.findings).toEqual([
+			{
+				ruleSet: 'test',
+				id: 'I-1',
+				severity: 'fatal',
+				message: 'The element item costs more than 10.',
+				location: '/list/item[2]',
+			},
+		])
+	})
+
+	it('raises a report when its test holds', async () => {
+		const result = await check(`<list ${NS} total="1.01"><item price="1" note="fragile"/></list>`)
+		expect(result.findings).toMatchObject([{ id: 'I-2', severity: 'information', message: 'The item has a note.' }])
+	})
+
+	it('checks a node with the first rule of a pattern that matches it, and no other', async () => {
+		// the special item has no price: the second rule would fail on it, but it is not asked
+		const result = await check(`<list ${NS} total="0.01"><item kind="special" id="A7"/></list>`)
+		expect(result.findings).toMatchObject([{ id: 'S-1', severity: 'warning', message: 'The special item A7 has no price.' }])
+		expect(result.unevaluated).toEqual([])
+	})
+
+	it('skips a rule that cannot be evaluated and still checks the others', async () => {
+		const result = await check(`<list ${NS} total="1.01"><item price="eins"/><item price="11"/></list>`)
+		expect(result.failed).toEqual(['I-1'])
+		expect(result.unevaluated.sort()).toEqual(['I-1', 'L-1'])
+	})
+})
+
+describe('the repairs for what the engine cannot compute', () => {
+	it('adds decimals exactly: 0.1 + 0.2 + 0.01 is 0.31', async () => {
+		expect((await check(`<list ${NS} total="0.31"><item price="0.1"/><item price="0.2"/></list>`)).failed).toEqual([])
+		// three times 3.3 is 9.899999999999999 in floating point
+		const thirds = '<item price="3.3"/><item price="3.3"/><item price="3.3"/>'
+		expect((await check(`<list ${NS} total="9.91">${thirds}</list>`)).failed).toEqual([])
+		expect((await check(`<list ${NS} total="9.92">${thirds}</list>`)).failed).toEqual(['L-1'])
+	})
+
+	it('computes the remainder of a number with 24 digits, as the IBAN checksum needs', async () => {
+		const account = (digits: string) => `<list ${NS} total="0.01"><account branch="7" padded="007">${digits}</account></list>`
+		expect((await check(account('512108001245126199131475'))).failed).toEqual([])
+		expect((await check(account('5121 0800 1245 1261 9913 1475'))).failed).toEqual([])
+		expect((await check(account('512108001245126198131475'))).failed).toEqual(['B-1'])
+	})
+
+	it('pads a formatted integer with zeros', async () => {
+		const account = (padded: string) => `<list ${NS} total="0.01"><account branch="7" padded="${padded}">98</account></list>`
+		expect((await check(account('007'))).failed).toEqual([])
+		expect((await check(account('7'))).failed).toEqual(['B-2'])
+	})
+
+	it('rewrites only the spots that need it', () => {
+		expect(repairNumbers("xs:integer(string-join(('1', '2'), '')) mod 97 = 1")).toBe(
+			"eivexact:bigmod(string(string-join(('1', '2'), '')), 97) = 1",
+		)
+		expect(repairNumbers('xs:decimal(a) + xs:decimal(b)')).toBe('xs:decimal(a) + xs:decimal(b)')
+		expect(repairNumbers("format-integer($n, '00')")).toBe("eivexact:format-integer($n, '00')")
+		expect(repairNumbers("my:format-integer($n, '00')")).toBe("my:format-integer($n, '00')")
+	})
+})
+
+describe('contextToSelection', () => {
+	it('lets every branch that does not start at the root match anywhere', () => {
+		expect(contextToSelection('cac:InvoiceLine | cac:CreditNoteLine')).toBe('//cac:InvoiceLine | //cac:CreditNoteLine')
+		expect(contextToSelection('/ubl:Invoice | /cn:CreditNote')).toBe('/ubl:Invoice | /cn:CreditNote')
+		expect(contextToSelection("cac:A[cbc:B = 'x|y']/cac:C[(a | b) = 1]")).toBe("//cac:A[cbc:B = 'x|y']/cac:C[(a | b) = 1]")
+	})
+})
+
+describe('describeLocation', () => {
+	it('numbers an element only where its name occurs more than once', () => {
+		const document = parse('<a><b/><c><d x="1"/></c><b><e/></b></a>')
+		expect(describeLocation(document.getElementsByTagName('e')[0]!)).toBe('/a/b[2]/e')
+		expect(describeLocation(document.getElementsByTagName('d')[0]!)).toBe('/a/c/d')
+		expect(describeLocation(document.getElementsByTagName('d')[0]!.attributes[0]!)).toBe('/a/c/d/@x')
+	})
+})
+
+describe('applicableRuleSets', () => {
+	const of = (text: string): Detection => detect(parse(text))
+	const cii = (specification: string) => applicableRuleSets(of(ciiInvoice(specification)))
+
+	it('applies EN 16931 to the standard itself and to what is built on it as compliant', () => {
+		expect(cii('urn:cen.eu:en16931:2017')).toEqual(['en16931-cii'])
+		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic')).toEqual(['en16931-cii'])
+		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0')).toEqual(['en16931-cii'])
+	})
+
+	it('adds the XRechnung rules for XRechnung 3.0, with or without its extension', () => {
+		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0')).toEqual(['en16931-cii', 'xrechnung-cii'])
+		expect(
+			cii('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0'),
+		).toEqual(['en16931-cii', 'xrechnung-cii'])
+		expect(applicableRuleSets(of(pairedUblInvoice))).toEqual(['en16931-ubl', 'xrechnung-ubl'])
+	})
+
+	it('has no rules for other versions, for profiles outside the standard and for other documents', () => {
+		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.3')).toEqual(['en16931-cii'])
+		expect(cii('urn:factur-x.eu:1p0:minimum')).toEqual([])
+		expect(cii('urn:factur-x.eu:1p0:basicwl')).toEqual([])
+		expect(cii('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')).toEqual([])
+		expect(cii('urn:cen.eu:en16931:2026')).toEqual([])
+		expect(applicableRuleSets(of(ublOrder()))).toEqual([])
+	})
+})
+
+// These run the published rule files in /rules. They take a few seconds.
+describe('the published rules', { timeout: 120_000 }, () => {
+	const run = async (text: string) => {
+		const document = parse(text)
+		return validateDocument(document, detect(document), loadRulesFromDisk)
+	}
+	const ids = (report: Awaited<ReturnType<typeof run>>) => report.findings.map((finding) => finding.id).sort()
+
+	// The invented invoice of the tests breaks two rules: its attachment has a type the code list
+	// does not allow, and it names no business process.
+	const EXPECTED = ['BR-CL-24', 'PEPPOL-EN16931-R001']
+
+	it('say the same about the same invoice in UBL and in CII', async () => {
+		const ubl = await run(pairedUblInvoice)
+		const cii = await run(pairedCiiInvoice)
+		expect(ubl.ruleSets.map((set) => `${set.title} ${set.version}`)).toEqual(['EN 16931 1.3.17.1', 'XRechnung 3.0 2.6.0'])
+		expect(ubl.ruleSets.map((set) => set.checks)).toEqual([982, 77])
+		expect(cii.ruleSets.map((set) => set.id)).toEqual(['en16931-cii', 'xrechnung-cii'])
+		expect(ids(ubl)).toEqual(EXPECTED)
+		expect(ids(cii)).toEqual(EXPECTED)
+		expect(ubl.unevaluated).toEqual([])
+		expect(cii.unevaluated).toEqual([])
+		expect(ubl.findings.find((finding) => finding.id === 'BR-CL-24')).toMatchObject({
+			severity: 'fatal',
+			message: '[BR-CL-24]-For Mime code in attribute use MIMEMediaType.',
+			location: '/Invoice/cac:AdditionalDocumentReference/cac:Attachment/cbc:EmbeddedDocumentBinaryObject',
+		})
+	})
+
+	const repaired = pairedUblInvoice
+		.replace('mimeCode="text/plain" filename="nachweis.txt"', 'mimeCode="text/csv" filename="nachweis.csv"')
+		.replace('<cbc:ID>R-2026-0815</cbc:ID>', '<cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID><cbc:ID>R-2026-0815</cbc:ID>')
+
+	it('find nothing once those two are put right', async () => {
+		const report = await run(repaired)
+		expect(report.findings).toEqual([])
+		expect(report.unevaluated).toEqual([])
+	})
+
+	it('find an invoice without number and a wrong amount due', async () => {
+		expect(ids(await run(repaired.replace('<cbc:ID>R-2026-0815</cbc:ID>', '')))).toContain('BR-02')
+		const wrongDue = repaired.replace('<cbc:PayableAmount currencyID="EUR">226.10</cbc:PayableAmount>', '<cbc:PayableAmount currencyID="EUR">226.11</cbc:PayableAmount>')
+		expect(ids(await run(wrongDue))).toEqual(['BR-CO-16'])
+	})
+
+	it('check an IBAN with the rule of XRechnung, which needs the exact remainder', async () => {
+		// German seller and buyer, SEPA credit transfer: the IBAN has to be valid
+		const wrongIban = repaired.replace('DE02120300000000202051', 'DE02120300000000202052')
+		const report = await run(wrongIban)
+		expect(report.unevaluated).toEqual([])
+		expect(report.findings.map((finding) => [finding.id, finding.severity])).toEqual([['BR-DE-19', 'warning']])
+	})
+
+	it('give no report for a document they do not apply to', async () => {
+		const report = await run(ublOrder())
+		expect(report).toEqual({ ruleSets: [], findings: [], unevaluated: [] })
+	})
+})
+
+describe('the view of a report', () => {
+	const finding = (id: string, severity: 'fatal' | 'warning' | 'information', location: string) => ({
+		ruleSet: 'en16931-ubl',
+		id,
+		severity,
+		message: `[${id}] text`,
+		location,
+	})
+	const findings = [
+		finding('W-1', 'warning', '/a/b[1]'),
+		finding('E-2', 'fatal', '/a'),
+		finding('W-1', 'warning', '/a/b[2]'),
+		finding('N-1', 'information', '/a'),
+		finding('E-1', 'fatal', '/a/c'),
+	]
+
+	it('puts errors first and gathers the places where the same rule failed', () => {
+		expect(groupFindings(findings).map((group) => [group.id, group.severity, group.locations])).toEqual([
+			['E-1', 'fatal', ['/a/c']],
+			['E-2', 'fatal', ['/a']],
+			['W-1', 'warning', ['/a/b[1]', '/a/b[2]']],
+			['N-1', 'information', ['/a']],
+		])
+	})
+
+	it('counts rules, not places', () => {
+		expect(summarize(findings)).toEqual({ fatal: 2, warning: 1, information: 1 })
+		expect(summarize([])).toEqual({ fatal: 0, warning: 0, information: 0 })
+	})
+})

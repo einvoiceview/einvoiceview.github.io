@@ -24,9 +24,12 @@ What it does today:
   quotation and order PDFs, and Order-X
 - shows the other documents of the Peppol order family as documents too: order change, order
   response, order agreement, order cancellation, despatch advice and catalogue
+- checks an invoice against the published rules of EN 16931 and, where the invoice claims it, of
+  XRechnung 3.0, and lists the rules it breaks with the place in the document. The XML schema is
+  not checked; the rules assume a document that is valid against it
 - shows any XML document as an outline of labelled values and as formatted XML
 
-What comes next is checking documents against the rules of EN 16931, XRechnung and Peppol.
+The rule files are in [rules](rules), unchanged, each under the license of its publisher.
 
 The interface is in German (`/`) and English (`/en/`).
 
@@ -48,6 +51,15 @@ collections of sample documents.
 
 `npm run compare -- <folder>` checks the two invoice readers against each other on a collection
 that holds the same invoices in UBL and in CII, such as the XRechnung test suite.
+
+`npm run reference -- --en16931 <folder> --xrechnung <folder> --samples <folder>` checks the rule
+evaluator against a reference. The viewer evaluates the published Schematron rules itself, with
+the XPath engine [fontoxpath](https://github.com/FontoXML/fontoxpath). The reference is SaxonJS
+running the stylesheets that the rule publishers compile from the same rules. Both go over the
+unit tests of EN 16931, whole sample invoices and damaged copies of them, and have to report the
+same rules as failed. SaxonJS is not open source and is not part of the site; it is a development
+dependency for this one tool. The head of `tools/reference.ts` says where the three folders come
+from. Run it whenever the rule files, the evaluator or fontoxpath change.
 
 In Visual Studio, open `einvoiceview.slnx`. Build runs the type check, Start runs the development
 server.
