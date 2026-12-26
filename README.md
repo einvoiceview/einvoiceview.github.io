@@ -22,10 +22,11 @@ What it does today:
   the number of the EN 16931 business term beside each field
 - shows an order the same way: the UBL order of Peppol BIS, as ERP systems embed it in their
   quotation and order PDFs, and Order-X
+- shows the other documents of the Peppol order family as documents too: order change, order
+  response, order agreement, order cancellation, despatch advice and catalogue
 - shows any XML document as an outline of labelled values and as formatted XML
 
-What comes next are the other documents of the Peppol order family: order response, despatch
-advice, catalogue.
+What comes next is checking documents against the rules of EN 16931, XRechnung and Peppol.
 
 The interface is in German (`/`) and English (`/en/`).
 

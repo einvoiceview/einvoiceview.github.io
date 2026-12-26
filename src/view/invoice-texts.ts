@@ -149,6 +149,50 @@ const de = {
 	partialDelivery: 'Teillieferung',
 	allowed: 'erlaubt',
 	notAllowed: 'nicht erlaubt',
+	status: 'Status',
+	promisedDelivery: 'Zugesagter Liefertermin',
+	changeNumber: 'Änderung Nr.',
+	backorder: 'Rückstand',
+	substitute: 'Ersatzartikel',
+
+	documentDate: 'Datum',
+	despatchDate: 'Versanddatum',
+	expectedDelivery: 'Voraussichtliche Lieferung',
+	despatchSupplier: 'Versender',
+	despatchDetails: 'Angaben zur Sendung',
+	shipmentId: 'Sendung',
+	trackingId: 'Sendungsnummer',
+	carrier: 'Frachtführer',
+	shipmentInformation: 'Hinweis',
+	grossWeight: 'Bruttogewicht',
+	grossVolume: 'Bruttovolumen',
+	handlingUnits: 'Packstücke',
+	delivered: 'Geliefert',
+	outstanding: 'Offen',
+	lotNumber: 'Charge',
+	serialNumber: 'Seriennummer',
+	bestBefore: 'Mindestens haltbar bis',
+	expiryDate: 'Verfallsdatum',
+
+	catalogueDetails: 'Angaben zum Katalog',
+	catalogueVersion: 'Version',
+	valid: 'Gültig',
+	provider: 'Anbieter',
+	customer: 'Kunde',
+	orderUnit: 'Bestelleinheit',
+	price: 'Preis',
+	contents: 'Inhalt',
+	manufacturer: 'Hersteller',
+	manufacturerItemId: 'Herstellernummer',
+	brand: 'Marke',
+	keywords: 'Stichwörter',
+	minimumOrder: 'Mindestbestellmenge',
+	maximumOrder: 'Höchstbestellmenge',
+	leadTime: 'Lieferzeit',
+	warranty: 'Garantie',
+	orderable: 'Bestellbar',
+	yes: 'ja',
+	no: 'nein',
 }
 
 export type LabelKey = keyof typeof de
@@ -294,6 +338,50 @@ const en: Record<LabelKey, string> = {
 	partialDelivery: 'Partial delivery',
 	allowed: 'allowed',
 	notAllowed: 'not allowed',
+	status: 'Status',
+	promisedDelivery: 'Promised delivery',
+	changeNumber: 'Change no.',
+	backorder: 'Backorder',
+	substitute: 'Substitute item',
+
+	documentDate: 'Date',
+	despatchDate: 'Despatch date',
+	expectedDelivery: 'Expected delivery',
+	despatchSupplier: 'Despatching party',
+	despatchDetails: 'Shipment details',
+	shipmentId: 'Shipment',
+	trackingId: 'Tracking number',
+	carrier: 'Carrier',
+	shipmentInformation: 'Information',
+	grossWeight: 'Gross weight',
+	grossVolume: 'Gross volume',
+	handlingUnits: 'Handling units',
+	delivered: 'Delivered',
+	outstanding: 'Outstanding',
+	lotNumber: 'Lot',
+	serialNumber: 'Serial number',
+	bestBefore: 'Best before',
+	expiryDate: 'Expiry date',
+
+	catalogueDetails: 'Catalogue details',
+	catalogueVersion: 'Version',
+	valid: 'Valid',
+	provider: 'Provider',
+	customer: 'Customer',
+	orderUnit: 'Order unit',
+	price: 'Price',
+	contents: 'Contents',
+	manufacturer: 'Manufacturer',
+	manufacturerItemId: 'Manufacturer item number',
+	brand: 'Brand',
+	keywords: 'Keywords',
+	minimumOrder: 'Minimum order quantity',
+	maximumOrder: 'Maximum order quantity',
+	leadTime: 'Lead time',
+	warranty: 'Warranty',
+	orderable: 'Orderable',
+	yes: 'yes',
+	no: 'no',
 }
 
 export interface InvoiceTexts extends FormatTexts {
@@ -308,6 +396,12 @@ export interface InvoiceTexts extends FormatTexts {
 	orderTypeCodes: Record<string, string>
 	/** UNCL 5189 and UNCL 7161: why an allowance is granted or a charge is made. */
 	adjustmentReasons: Record<string, string>
+	/** UNCL 4343, the codes Peppol uses: what the seller answers to an order. */
+	responseCodes: Record<string, string>
+	/** UNCL 1229, the codes Peppol uses: what happened to a line in a change or a response. */
+	lineStatusCodes: Record<string, string>
+	/** Said below a long list of which only the beginning is shown. */
+	linesShortened(shown: number, total: number): string
 }
 
 const deTexts: InvoiceTexts = {
@@ -407,6 +501,21 @@ const deTexts: InvoiceTexts = {
 		FC: 'Fracht',
 		PC: 'Verpackung',
 	},
+	responseCodes: {
+		AB: 'Bestellung erhalten',
+		AP: 'Bestellung angenommen',
+		CA: 'Bestellung unter Vorbehalt angenommen',
+		RE: 'Bestellung abgelehnt',
+	},
+	lineStatusCodes: {
+		'1': 'Position hinzugefügt',
+		'2': 'Position gestrichen',
+		'3': 'Position geändert',
+		'5': 'Position unverändert angenommen',
+		'7': 'Position nicht angenommen',
+		'42': 'Position bereits geliefert',
+	},
+	linesShortened: (shown, total) => `Die Anzeige endet nach ${shown} von ${total} Positionen.`,
 	periodRange: (start, end) => `${start} bis ${end}`,
 	periodFrom: (start) => `ab ${start}`,
 	periodUntil: (end) => `bis ${end}`,
@@ -509,6 +618,21 @@ const enTexts: InvoiceTexts = {
 		FC: 'Freight',
 		PC: 'Packing',
 	},
+	responseCodes: {
+		AB: 'Order received',
+		AP: 'Order accepted',
+		CA: 'Order conditionally accepted',
+		RE: 'Order rejected',
+	},
+	lineStatusCodes: {
+		'1': 'Line added',
+		'2': 'Line deleted',
+		'3': 'Line changed',
+		'5': 'Line accepted without changes',
+		'7': 'Line not accepted',
+		'42': 'Line already delivered',
+	},
+	linesShortened: (shown, total) => `The display ends after ${shown} of ${total} lines.`,
 	periodRange: (start, end) => `${start} to ${end}`,
 	periodFrom: (start) => `from ${start}`,
 	periodUntil: (end) => `until ${end}`,

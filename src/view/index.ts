@@ -8,6 +8,7 @@ import { locale } from '../i18n.ts'
 import { createFormat } from './formatting.ts'
 import { createPresenter } from './invoice-fields.ts'
 import { invoiceTextsFor } from './invoice-texts.ts'
+import { createCataloguePresenter, createDespatchPresenter } from './logistics-fields.ts'
 import { createOrderPresenter } from './order-fields.ts'
 
 export const invoiceTexts = invoiceTextsFor(locale)
@@ -18,6 +19,8 @@ export const format = createFormat(locale === 'en' ? 'en-GB' : 'de-DE', invoiceT
 
 export const presenter = createPresenter(invoiceTexts, format)
 export const orderPresenter = createOrderPresenter(invoiceTexts, format)
+export const despatchPresenter = createDespatchPresenter(invoiceTexts, format)
+export const cataloguePresenter = createCataloguePresenter(invoiceTexts, format)
 
 /** Whether the numbers of the business terms (BT-1 and so on) are shown beside the field names. */
 export const showTermsKey: InjectionKey<Ref<boolean>> = Symbol('showTerms')

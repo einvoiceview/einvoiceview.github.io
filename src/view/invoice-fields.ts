@@ -81,6 +81,8 @@ const PARTY_TERMS: Record<PartyRole, Record<PartyField, string>> = {
 
 /** What is shown of a party below its name and address. The same for every kind of document. */
 export interface PartyPresenter {
+	/** The name of the party. Some documents name a party only by an identifier; then that. */
+	partyHeading(party: Party): string
 	partyTerm(role: PartyRole, field: 'name' | 'address'): string
 	partyFields(party: Party, role: PartyRole): Field[]
 }
@@ -102,6 +104,11 @@ export interface InvoicePresenter extends PartyPresenter {
 export function createPartyPresenter(texts: InvoiceTexts, format: Format): PartyPresenter {
 	const { add } = createSharedFields(texts, format)
 	return {
+		partyHeading(party) {
+			const identifier = party.identifiers[0] ?? party.electronicAddress
+			return party.name ?? party.tradingName ?? (identifier ? format.identifier(identifier) : '')
+		},
+
 		partyTerm: (role, field) => PARTY_TERMS[role][field],
 
 		partyFields(party, role) {

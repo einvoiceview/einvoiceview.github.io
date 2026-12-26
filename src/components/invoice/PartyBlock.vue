@@ -24,7 +24,7 @@ const fields = computed(() => presenter.partyFields(props.party, props.role))
 	<section class="party">
 		<h4 class="party-role">{{ title }}</h4>
 		<p class="party-name">
-			{{ party.name ?? party.tradingName }}<TermBadge :term="presenter.partyTerm(role, 'name')" />
+			{{ presenter.partyHeading(party) }}<TermBadge :term="presenter.partyTerm(role, 'name')" />
 		</p>
 		<address v-if="addressLines.length > 0" class="party-address">
 			<template v-for="(line, index) in addressLines" :key="index">{{ line }}<br /></template>

@@ -12,6 +12,7 @@ export type DocumentKind =
 	| 'order'
 	| 'orderChange'
 	| 'orderResponse'
+	| 'orderAgreement'
 	| 'orderCancellation'
 	| 'despatchAdvice'
 	| 'receiptAdvice'
@@ -161,8 +162,12 @@ export function detect(document: Document): Detection {
 		kind = typeCode !== null && CII_CREDIT_NOTE_CODES.has(typeCode) ? 'creditNote' : 'invoice'
 	} else if (ubl && ubl[1] === rootName) {
 		syntax = 'ubl'
-		kind = UBL_KINDS[rootName] ?? 'otherUbl'
 		specification = text(child(root, 'CustomizationID'))
+		kind = UBL_KINDS[rootName] ?? 'otherUbl'
+		// An order agreement is written with the root element of an order response.
+		if (kind === 'orderResponse' && (specification as string | null)?.includes(':order_agreement:')) {
+			kind = 'orderAgreement'
+		}
 		process = text(child(root, 'ProfileID'))
 		for (const name of UBL_TYPE_CODE_ELEMENTS) {
 			typeCode ??= text(child(root, name))

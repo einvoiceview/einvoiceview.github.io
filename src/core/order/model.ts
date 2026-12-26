@@ -15,6 +15,7 @@ import type {
 	Note,
 	Party,
 	Period,
+	Quantity,
 	Totals,
 	VatBreakdown,
 } from '../invoice/model.ts'
@@ -23,7 +24,10 @@ export interface OrderDelivery {
 	name: string | null
 	locationId: Identifier | null
 	address: Address | null
-	/** When the delivery is asked for. A single day is a period that starts and ends on it. */
+	/**
+	 * When the delivery is asked for, or in a response and an agreement, when it is promised.
+	 * A single day is a period that starts and ends on it.
+	 */
 	period: Period | null
 }
 
@@ -31,14 +35,30 @@ export interface OrderLine extends LineItem {
 	deliveryPeriod: Period | null
 	/** Whether the line may be delivered in parts. Null when the order does not say. */
 	partialDelivery: boolean | null
+	/** In a change or a response: what happened to the line (UNCL 1229). */
+	statusCode: string | null
+	/** In a response: the line of the order that this line answers. */
+	orderLineReference: string | null
+	/** In a response: the quantity that will be delivered later. */
+	backorderQuantity: Quantity | null
+	/** In a response: the item the seller will deliver in place of the one ordered. */
+	substitute: { name: string | null; sellerItemId: string | null } | null
 }
 
+/** The documents that are built like an order. */
+export type OrderKind = 'order' | 'orderChange' | 'orderResponse' | 'orderAgreement' | 'orderCancellation'
+
 export interface Order {
+	kind: OrderKind
 	number: string | null
 	issueDate: string | null
 	/** UNTDID 1001: 220 order, 230 order change, 231 order response, and others. */
 	typeCode: string | null
 	currency: string | null
+	/** In a response: what the seller answers (UNCL 4343). */
+	responseCode: string | null
+	/** In a change: the running number of the change. */
+	sequence: string | null
 	/** Until when the order, or the offer it stands for, holds. */
 	validUntil: string | null
 	customerReference: string | null

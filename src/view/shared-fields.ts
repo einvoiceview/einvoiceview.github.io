@@ -5,7 +5,7 @@
 // allowance, a VAT entry and a total are turned into text. The term numbers (BT and BG) belong
 // to EN 16931, which describes invoices; an order is shown without them.
 
-import type { AllowanceCharge, Amount, LineItem, Totals, VatBreakdown } from '../core/invoice/model.ts'
+import type { AllowanceCharge, Amount, ItemInfo, LineItem, Totals, VatBreakdown } from '../core/invoice/model.ts'
 import type { Format } from './formatting.ts'
 import type { InvoiceTexts, LabelKey } from './invoice-texts.ts'
 
@@ -67,7 +67,9 @@ export interface SharedFields {
 	/** "19 %", or "0 %, Steuerbefreit" for a category other than the standard rate. */
 	vatText(category: string | null, rate: string | null): string
 	/** What is known about the item of a line: its numbers, classification, origin, properties. */
-	itemFields(line: LineItem, numbered: boolean): Field[]
+	itemFields(line: ItemInfo, numbered: boolean): Field[]
+	/** The description of an item, unless it only repeats the name. */
+	description(line: ItemInfo): string
 	lineRow(line: LineItem, details: Field[], numbered: boolean): LineRow
 	allowanceRows(entries: AllowanceCharge[], numbered: boolean): AllowanceRow[]
 	vatRows(breakdown: VatBreakdown[]): VatRow[]
@@ -114,7 +116,7 @@ export function createSharedFields(texts: InvoiceTexts, format: Format): SharedF
 
 	// A description that only repeats the name tells the reader nothing. Many systems write the
 	// name there again, some with the item number in brackets in front: "[A-100] Name".
-	const description = (line: LineItem): string => {
+	const description = (line: ItemInfo): string => {
 		const text = line.description ?? ''
 		const name = line.name ?? ''
 		const withoutNumber = text.replace(/^\[[^\]]*\]\s*/, '')
@@ -142,6 +144,7 @@ export function createSharedFields(texts: InvoiceTexts, format: Format): SharedF
 		money,
 		date,
 		vatText,
+		description,
 
 		itemFields(line, numbered) {
 			const term = (number: string): string => (numbered ? number : '')

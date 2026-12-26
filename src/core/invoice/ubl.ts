@@ -32,6 +32,7 @@ import type {
 	Identifier,
 	Invoice,
 	InvoiceLine,
+	ItemInfo,
 	LineItem,
 	Note,
 	Party,
@@ -177,26 +178,10 @@ export function taxTotals(root: Element, money: Money, currency: string | null, 
 	}
 }
 
-/**
- * The item, price and amount of a line. `line` is the element that holds them: the invoice line
- * itself, or the LineItem inside an order line. The quantity is named differently in each.
- */
-export function lineItem(line: Element, money: Money, quantityName: Name, lineNote: string | null): LineItem {
-	const item = child(line, 'Item')
-	const price = child(line, 'Price')
+/** What a document says about an item: its names, numbers, classification, origin and VAT. */
+export function itemInfo(item: Element | null): ItemInfo {
 	const tax = child(item, 'ClassifiedTaxCategory')
-	const priceAllowance = child(price, 'AllowanceCharge')
 	return {
-		id: textAt(line, 'ID'),
-		note: lineNote,
-		quantity: quantity(child(line, quantityName)),
-		netAmount: money(child(line, 'LineExtensionAmount')),
-		accountingReference: textAt(line, 'AccountingCost'),
-		allowancesCharges: children(line, 'AllowanceCharge').map((entry) => allowanceCharge(entry, money)),
-		netPrice: money(child(price, 'PriceAmount')),
-		priceDiscount: money(child(priceAllowance, 'Amount')),
-		grossPrice: money(child(priceAllowance, 'BaseAmount')),
-		priceBaseQuantity: quantity(child(price, 'BaseQuantity')),
 		vatCategory: textAt(tax, 'ID'),
 		vatRate: textAt(tax, 'Percent'),
 		name: textAt(item, 'Name'),
@@ -211,6 +196,28 @@ export function lineItem(line: Element, money: Money, quantityName: Name, lineNo
 		attributes: children(item, 'AdditionalItemProperty')
 			.map((property) => ({ name: textAt(property, 'Name') ?? '', value: textAt(property, 'Value') ?? '' }))
 			.filter((entry) => entry.name !== '' || entry.value !== ''),
+	}
+}
+
+/**
+ * The item, price and amount of a line. `line` is the element that holds them: the invoice line
+ * itself, or the LineItem inside an order line. The quantity is named differently in each.
+ */
+export function lineItem(line: Element, money: Money, quantityName: Name, lineNote: string | null): LineItem {
+	const price = child(line, 'Price')
+	const priceAllowance = child(price, 'AllowanceCharge')
+	return {
+		id: textAt(line, 'ID'),
+		note: lineNote,
+		quantity: quantity(child(line, quantityName)),
+		netAmount: money(child(line, 'LineExtensionAmount')),
+		accountingReference: textAt(line, 'AccountingCost'),
+		allowancesCharges: children(line, 'AllowanceCharge').map((entry) => allowanceCharge(entry, money)),
+		netPrice: money(child(price, 'PriceAmount')),
+		priceDiscount: money(child(priceAllowance, 'Amount')),
+		grossPrice: money(child(priceAllowance, 'BaseAmount')),
+		priceBaseQuantity: quantity(child(price, 'BaseQuantity')),
+		...itemInfo(child(line, 'Item')),
 	}
 }
 

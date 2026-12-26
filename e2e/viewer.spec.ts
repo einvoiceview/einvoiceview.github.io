@@ -4,6 +4,7 @@
 import { Buffer } from 'node:buffer'
 import { expect, test, type Page } from '@playwright/test'
 import { buildPdf } from '../tests/helpers/pdf.ts'
+import { catalogue, despatchAdvice, orderResponse } from '../tests/helpers/family.ts'
 import { pairedUblInvoice } from '../tests/helpers/invoices.ts'
 import { fullUblOrder } from '../tests/helpers/orders.ts'
 import { ciiInvoice, ublOrder } from '../tests/helpers/samples.ts'
@@ -118,6 +119,33 @@ test('a PDF lists every embedded file and shows the order among them', async ({ 
 	const download = page.waitForEvent('download')
 	await entries.nth(1).getByRole('button', { name: 'Herunterladen' }).click()
 	expect((await download).suggestedFilename()).toBe('A-2026-0042_ubl_bis3.xml')
+
+	expect(problems).toEqual([])
+})
+
+test('the other documents of the order family open as documents too', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	const input = page.locator('input[type=file]')
+	const document = page.locator('.doc')
+
+	await input.setInputFiles(xmlFile('antwort.xml', orderResponse))
+	await expect(document.locator('.doc-type')).toHaveText('Bestellantwort')
+	await expect(document.locator('.doc-facts')).toContainText('Bestellung unter Vorbehalt angenommen')
+	// the buyer is named by an identifier only, and that is what heads it
+	await expect(document.locator('.party-name')).toHaveText(['Beispiel Lieferant GmbH', '4012345000009 (0088)'])
+	await expect(document).toContainText('Ersatzartikel')
+
+	await input.setInputFiles(xmlFile('lieferavis.xml', despatchAdvice))
+	await expect(document.locator('.doc-type')).toHaveText('Lieferavis')
+	await expect(document.locator('.doc-number')).toHaveText('LA-2026-0100')
+	await expect(document).toContainText('TR-998877')
+	await expect(document.locator('.line-name')).toHaveText(['Montagesatz Plus'])
+
+	await input.setInputFiles(xmlFile('katalog.xml', catalogue))
+	await expect(document.locator('.doc-type').first()).toHaveText('Katalog')
+	await expect(document.locator('.doc-number')).toHaveText('Frühjahrskatalog 2027')
+	await expect(document).toContainText('Mindestbestellmenge')
 
 	expect(problems).toEqual([])
 })

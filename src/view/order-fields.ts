@@ -27,20 +27,28 @@ export function createOrderPresenter(texts: InvoiceTexts, format: Format): Order
 	const shared = createSharedFields(texts, format)
 	const { add, money, date, label } = shared
 
+	// what the seller answers is a promise, what the buyer writes is a request
+	const promises = (order: Order): boolean => order.kind === 'orderResponse' || order.kind === 'orderAgreement'
+	const deliveryLabel = (order: Order) => (promises(order) ? 'promisedDelivery' : 'requestedDelivery')
+
 	return {
-		typeLabel: (order) => (order.typeCode === null ? null : (texts.orderTypeCodes[order.typeCode] ?? null)),
+		// The type code names the kind of order. The other documents are named by what they are.
+		typeLabel: (order) =>
+			order.kind !== 'order' || order.typeCode === null ? null : (texts.orderTypeCodes[order.typeCode] ?? null),
 
 		keyFacts(order) {
 			const fields: Field[] = []
+			add(fields, 'status', '', order.responseCode === null ? null : (texts.responseCodes[order.responseCode] ?? order.responseCode))
 			add(fields, 'orderDate', '', date(order.issueDate))
 			add(fields, 'validUntil', '', date(order.validUntil))
-			add(fields, 'requestedDelivery', '', order.delivery?.period ? format.period(order.delivery.period) : null)
+			add(fields, deliveryLabel(order), '', order.delivery?.period ? format.period(order.delivery.period) : null)
 			add(fields, 'orderTotal', '', money(order.totals.due ?? order.totals.gross))
 			return fields
 		},
 
 		detailFields(order) {
 			const fields: Field[] = []
+			add(fields, 'changeNumber', '', order.sequence)
 			add(fields, 'customerReference', '', order.customerReference)
 			add(fields, 'sellerOrderReference', '', order.salesOrderReference)
 			add(fields, 'quotationReference', '', order.quotationReference)
@@ -60,7 +68,7 @@ export function createOrderPresenter(texts: InvoiceTexts, format: Format): Order
 				add(fields, 'deliveryName', '', delivery.name)
 				add(fields, 'deliveryLocation', '', delivery.locationId ? format.identifier(delivery.locationId) : null)
 				add(fields, 'deliveryAddress', '', delivery.address ? format.addressLines(delivery.address).join(', ') : null)
-				add(fields, 'requestedDelivery', '', delivery.period ? format.period(delivery.period) : null)
+				add(fields, deliveryLabel(order), '', delivery.period ? format.period(delivery.period) : null)
 			}
 			add(fields, 'deliveryTerms', '', order.deliveryTerms)
 			return fields
@@ -74,8 +82,18 @@ export function createOrderPresenter(texts: InvoiceTexts, format: Format): Order
 
 		lineRows(order) {
 			return order.lines.map((line) => {
-				const details = shared.itemFields(line, false)
+				const details: Field[] = []
+				add(details, 'status', '', line.statusCode === null ? null : (texts.lineStatusCodes[line.statusCode] ?? line.statusCode))
+				add(details, 'lineOrderReference', '', line.orderLineReference)
+				details.push(...shared.itemFields(line, false))
 				add(details, 'lineDelivery', '', line.deliveryPeriod ? format.period(line.deliveryPeriod) : null)
+				add(details, 'backorder', '', line.backorderQuantity ? format.quantity(line.backorderQuantity) : null)
+				add(
+					details,
+					'substitute',
+					'',
+					line.substitute ? [line.substitute.name, line.substitute.sellerItemId].filter(Boolean).join(', ') : null,
+				)
 				add(
 					details,
 					'partialDelivery',

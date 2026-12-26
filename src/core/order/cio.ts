@@ -28,7 +28,10 @@ import {
 	type Money,
 } from '../invoice/cii.ts'
 import type { Period } from '../invoice/model.ts'
-import type { Order, OrderLine } from './model.ts'
+import type { Order, OrderKind, OrderLine } from './model.ts'
+
+// The type code (UNTDID 1001) says what a Cross Industry Order is.
+const KINDS: Record<string, OrderKind> = { '230': 'orderChange', '231': 'orderResponse' }
 
 // An order asks for a quantity, an order response agrees to one.
 const QUANTITY = ['RequestedQuantity', 'AgreedQuantity']
@@ -73,14 +76,23 @@ export function parseCioOrder(document: Document): Order {
 			...lineItem(item, money, QUANTITY),
 			deliveryPeriod: deliveryPeriod(lineDelivery),
 			partialDelivery: partial === null ? null : partial === 'true',
+			statusCode: textAt(item, 'AssociatedDocumentLineDocument', 'LineStatusCode'),
+			orderLineReference: null,
+			backorderQuantity: null,
+			substitute: null,
 		}
 	})
 
+	const typeCode = textAt(header, 'TypeCode')
+
 	return {
+		kind: (typeCode === null ? undefined : KINDS[typeCode]) ?? 'order',
 		number: textAt(header, 'ID'),
 		issueDate: date(child(header, 'IssueDateTime')),
-		typeCode: textAt(header, 'TypeCode'),
+		typeCode,
 		currency,
+		responseCode: null,
+		sequence: null,
 		validUntil: date(descend(header, 'EffectiveSpecifiedPeriod', 'EndDateTime')),
 		customerReference: textAt(agreement, 'BuyerReference'),
 		salesOrderReference: textAt(agreement, 'SellerOrderReferencedDocument', DOCUMENT_ID),

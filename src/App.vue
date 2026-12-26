@@ -6,11 +6,13 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import DetectionSummary from './components/DetectionSummary.vue'
 import DropZone from './components/DropZone.vue'
 import EntryList from './components/EntryList.vue'
+import CatalogueView from './components/invoice/CatalogueView.vue'
+import DespatchView from './components/invoice/DespatchView.vue'
 import InvoiceView from './components/invoice/InvoiceView.vue'
 import OrderView from './components/invoice/OrderView.vue'
 import XmlOutline from './components/XmlOutline.vue'
 import XmlSource from './components/XmlSource.vue'
-import { LoadError, loadFile, type LoadedEntry, type LoadedFile } from './core/load.ts'
+import { hasDocumentView, LoadError, loadFile, type LoadedEntry, type LoadedFile } from './core/load.ts'
 import { t } from './i18n.ts'
 import { loadPdfJs } from './pdfjs.ts'
 import { downloadBytes } from './view/download.ts'
@@ -63,8 +65,7 @@ async function open(input: File): Promise<void> {
 // A document that the viewer can lay out is shown that way first, any other as its outline.
 function select(index: number): void {
 	selected.value = index
-	const target = file.value?.entries[index]
-	view.value = target?.invoice || target?.order ? 'document' : 'outline'
+	view.value = hasDocumentView(file.value?.entries[index]) ? 'document' : 'outline'
 }
 
 function download(target: LoadedEntry): void {
@@ -153,7 +154,7 @@ onBeforeUnmount(() => {
 
 				<div class="tabs" role="tablist">
 					<button
-						v-if="entry.invoice || entry.order"
+						v-if="hasDocumentView(entry)"
 						type="button"
 						role="tab"
 						class="tab"
@@ -192,6 +193,18 @@ onBeforeUnmount(() => {
 					v-else-if="view === 'document' && entry.order"
 					:key="`order-${selected}`"
 					:order="entry.order"
+					:detection="entry.detection"
+				/>
+				<DespatchView
+					v-else-if="view === 'document' && entry.despatch"
+					:key="`despatch-${selected}`"
+					:despatch="entry.despatch"
+					:detection="entry.detection"
+				/>
+				<CatalogueView
+					v-else-if="view === 'document' && entry.catalogue"
+					:key="`catalogue-${selected}`"
+					:catalogue="entry.catalogue"
 					:detection="entry.detection"
 				/>
 				<XmlOutline v-else-if="view === 'outline'" :key="`outline-${selected}`" :xml="entry.xml.document" />

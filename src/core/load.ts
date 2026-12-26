@@ -4,6 +4,8 @@
 import { contentKind } from './bytes.ts'
 import { detect, type Detection } from './detect.ts'
 import { parseInvoice, type Invoice } from './invoice/index.ts'
+import { parseCatalogue, type Catalogue } from './catalogue/index.ts'
+import { parseDespatch, type Despatch } from './despatch/index.ts'
 import { parseOrder, type Order } from './order/index.ts'
 import { PdfReadError, readPdfAttachments, type PdfJs } from './pdf.ts'
 import { parseXml, type ParsedXml } from './xml.ts'
@@ -20,6 +22,15 @@ export interface LoadedEntry {
 	invoice: Invoice | null
 	/** The document read as an order. Null for every other kind of document. */
 	order: Order | null
+	/** The document read as a despatch advice. Null for every other kind of document. */
+	despatch: Despatch | null
+	/** The document read as a catalogue. Null for every other kind of document. */
+	catalogue: Catalogue | null
+}
+
+/** Whether the entry is a document that the viewer can lay out to read. */
+export function hasDocumentView(entry: LoadedEntry | null | undefined): boolean {
+	return !!entry && (entry.invoice !== null || entry.order !== null || entry.despatch !== null || entry.catalogue !== null)
 }
 
 export interface LoadedFile {
@@ -45,13 +56,15 @@ export class LoadError extends Error {
 
 function toEntry(name: string, description: string, bytes: Uint8Array): LoadedEntry {
 	if (contentKind(bytes) !== 'xml') {
-		return { name, description, bytes, xml: null, detection: null, invoice: null, order: null }
+		return { name, description, bytes, xml: null, detection: null, invoice: null, order: null, despatch: null, catalogue: null }
 	}
 	const xml = parseXml(bytes)
 	const detection = xml.document ? detect(xml.document) : null
 	const invoice = xml.document && detection ? parseInvoice(xml.document, detection) : null
 	const order = xml.document && detection ? parseOrder(xml.document, detection) : null
-	return { name, description, bytes, xml, detection, invoice, order }
+	const despatch = xml.document && detection ? parseDespatch(xml.document, detection) : null
+	const catalogue = xml.document && detection ? parseCatalogue(xml.document, detection) : null
+	return { name, description, bytes, xml, detection, invoice, order, despatch, catalogue }
 }
 
 // The first document of a known type, else the first XML file, else the first file.

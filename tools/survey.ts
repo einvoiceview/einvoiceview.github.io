@@ -74,18 +74,49 @@ function invoiceGaps(shown: string, entry: LoadedEntry): void {
 	if (missing.length > 0) note('invoice read with gaps', `${shown}: no ${missing.join(', ')}`)
 }
 
+function otherGaps(shown: string, entry: LoadedEntry): void {
+	const despatch = entry.despatch
+	if (despatch) {
+		const missing = [
+			despatch.number === null && 'number',
+			!despatch.supplier?.name && 'despatching party',
+			!despatch.recipient?.name && 'recipient',
+			despatch.lines.length === 0 && 'lines',
+			despatch.lines.some((line) => line.deliveredQuantity === null) && 'a delivered quantity',
+		].filter(Boolean)
+		count(`despatch advice read ${missing.length === 0 ? 'with number, parties and lines' : `without ${missing.join(', ')}`}`)
+		if (missing.length > 0) note('despatch advice read with gaps', `${shown}: no ${missing.join(', ')}`)
+	}
+	const catalogue = entry.catalogue
+	if (catalogue) {
+		const missing = [
+			catalogue.number === null && 'number',
+			!catalogue.provider?.name && 'provider',
+			!catalogue.receiver?.name && 'receiver',
+			catalogue.lines.length === 0 && 'lines',
+			catalogue.lines.some((line) => line.name === null) && 'an item name',
+		].filter(Boolean)
+		count(`catalogue read ${missing.length === 0 ? 'with number, parties and lines' : `without ${missing.join(', ')}`}`)
+		if (missing.length > 0) note('catalogue read with gaps', `${shown}: no ${missing.join(', ')}`)
+	}
+}
+
 function orderGaps(shown: string, entry: LoadedEntry): void {
 	const order = entry.order
 	if (!order || !entry.detection) return
+	// a response may name its parties by identifier only, and may answer the order as a whole
+	const named = (party: typeof order.seller): boolean =>
+		!!party && (party.name !== null || party.identifiers.length > 0 || party.electronicAddress !== null)
+	const needsLines = order.kind === 'order' || order.kind === 'orderChange' || order.kind === 'orderAgreement'
 	const missing = [
 		order.number === null && 'number',
 		order.issueDate === null && 'date',
-		!order.seller?.name && 'seller',
-		!order.buyer?.name && 'buyer',
-		order.lines.length === 0 && 'lines',
+		!named(order.seller) && 'seller',
+		!named(order.buyer) && 'buyer',
+		needsLines && order.lines.length === 0 && 'lines',
 	].filter(Boolean)
 	const found = missing.length === 0 ? 'with number, date, parties and lines' : `without ${missing.join(', ')}`
-	count(`order in ${entry.detection.syntax} read ${found}`)
+	count(`${order.kind} in ${entry.detection.syntax} read ${found}`)
 	if (missing.length > 0) note('order read with gaps', `${shown}: no ${missing.join(', ')}`)
 }
 
@@ -104,12 +135,14 @@ for (const folder of folders) {
 				count(`  in PDF: ${describe(main)}`)
 				invoiceGaps(shown, main)
 				orderGaps(shown, main)
+				otherGaps(shown, main)
 				if (!known) note('PDF whose embedded files hold no known document', `${shown}: ${file.entries.map((entry) => entry.name).join(', ')}`)
 			} else {
 				const entry = file.entries[0]!
 				count(`XML file: ${describe(entry)}`)
 				invoiceGaps(shown, entry)
 				orderGaps(shown, entry)
+				otherGaps(shown, entry)
 				if (!entry.detection) note('malformed XML file', `${shown}: ${entry.xml?.error ?? ''}`)
 			}
 		} catch (error) {

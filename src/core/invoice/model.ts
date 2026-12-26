@@ -177,6 +177,21 @@ export interface LineItem {
 	attributes: ItemAttribute[]
 }
 
+/** What is known about the item of a line, apart from quantity, price and amount. */
+export type ItemInfo = Pick<
+	LineItem,
+	| 'name'
+	| 'description'
+	| 'sellerItemId'
+	| 'buyerItemId'
+	| 'standardItemId'
+	| 'classifications'
+	| 'originCountry'
+	| 'attributes'
+	| 'vatCategory'
+	| 'vatRate'
+>
+
 /** BG-25 */
 export interface InvoiceLine extends LineItem {
 	objectId: Identifier | null
