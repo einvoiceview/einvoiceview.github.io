@@ -199,6 +199,33 @@ test('the English page speaks English', async ({ page }) => {
 	expect(problems).toEqual([])
 })
 
+test('legal notice and privacy notice are reachable from every page, in both languages', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	await page.getByRole('link', { name: 'Impressum' }).click()
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Impressum')
+	const notice = page.locator('main')
+	await expect(notice).toContainText('Milano Engineering GmbH')
+	await expect(notice).toContainText('Steffen Braune und Alexander Gräf')
+	await expect(notice).toContainText('Amtsgericht Frankfurt am Main')
+	await expect(notice).toContainText('HRB 51904')
+	await expect(notice).toContainText('DE216986030')
+	await expect(notice.getByRole('link', { name: 'info@milanoengineering.com' })).toHaveAttribute('href', 'mailto:info@milanoengineering.com')
+
+	await page.getByRole('link', { name: 'Datenschutz' }).click()
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Datenschutzerklärung')
+	await expect(page.locator('main')).toContainText('GitHub Pages')
+
+	// the English counterpart, and from there back to the viewer
+	await page.getByRole('link', { name: 'English' }).click()
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy notice')
+	await page.getByRole('link', { name: 'Legal notice' }).click()
+	await expect(page.locator('main')).toContainText('the managing directors Steffen Braune and Alexander Gräf')
+	await page.getByRole('link', { name: 'einvoiceview' }).click()
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-invoice viewer')
+	expect(problems).toEqual([])
+})
+
 test('the page cannot open connections, and the service worker adds the policy as a header', async ({ page }) => {
 	await page.goto('./')
 

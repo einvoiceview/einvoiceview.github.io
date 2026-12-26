@@ -101,6 +101,29 @@ main {
 	font-size: 0.9rem;
 }
 
+/* A page of plain text: legal notice, privacy notice */
+
+.text-page {
+	max-width: 46rem;
+}
+
+.text-page h1 {
+	margin: 1rem 0 0.75rem;
+	font-size: 1.9rem;
+	line-height: 1.2;
+}
+
+.text-page h2 {
+	margin: 1.75rem 0 0.4rem;
+	font-size: 1.1rem;
+}
+
+.text-page p,
+.text-page address {
+	margin: 0 0 0.75rem;
+	font-style: normal;
+}
+
 .site-footer {
 	display: flex;
 	gap: 1.5rem;

@@ -15,10 +15,14 @@ export default defineConfig({
 		// the polyfill fetches scripts by hand, which the site's own policy forbids
 		modulePreload: { polyfill: false },
 		rolldownOptions: {
-			// one page per language
+			// one page per language, and the legal pages in both
 			input: {
 				de: 'index.html',
 				en: 'en/index.html',
+				impressum: 'impressum/index.html',
+				datenschutz: 'datenschutz/index.html',
+				legalNotice: 'en/legal-notice/index.html',
+				privacy: 'en/privacy/index.html',
 			},
 		},
 	},
