@@ -96,11 +96,6 @@ main {
 	max-width: 46rem;
 }
 
-.stage {
-	color: var(--muted);
-	font-size: 0.9rem;
-}
-
 /* A page of plain text: legal notice, privacy notice */
 
 .text-page {
