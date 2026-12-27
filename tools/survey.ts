@@ -110,7 +110,12 @@ function otherGaps(shown: string, entry: LoadedEntry): void {
 // What the schema and the rules say about an invoice.
 async function checkInvoice(shown: string, entry: LoadedEntry): Promise<void> {
 	if (!checking || !entry.xml?.document || !entry.detection) return
+	// One line per file before and after, on the error stream: a check that takes long shows
+	// which file it is stuck on.
+	process.stderr.write(`checking ${shown} (${entry.bytes.length} bytes) ... `)
+	const started = performance.now()
 	const report = await validateDocument(entry.xml.document, entry.detection, entry.bytes, loadRulesFromDisk, loadSchemaFromDisk)
+	process.stderr.write(`${((performance.now() - started) / 1000).toFixed(1)} s\n`)
 	if (report.schema === null) return
 	const schemaErrors = report.schema.findings.length
 	const ruleErrors = new Set(report.findings.filter((finding) => finding.severity === 'fatal').map((finding) => finding.id))

@@ -11,6 +11,15 @@
 
 import { engine } from './engine.ts'
 import { EXACT_NAMESPACE, EXACT_PREFIX, registerHelpers, repairDecimals, repairNumbers } from './repairs.ts'
+import {
+	evaluateRootPathsOnce,
+	joinNameUnions,
+	ONCE_NAMESPACE,
+	ONCE_PREFIX,
+	registerOnce,
+	shortenDescendantSteps,
+	type OncePaths,
+} from './shortcuts.ts'
 
 const SCHEMATRON = 'http://purl.oclc.org/dsdl/schematron'
 const XSLT = 'http://www.w3.org/1999/XSL/Transform'
@@ -35,8 +44,11 @@ export interface Check {
 }
 
 export interface Rule {
-	/** The rule's context as a selection of nodes from the document. */
-	selection: string
+	/**
+	 * The rule's context as selections of nodes from the document, one for each alternative the
+	 * context names. Together they select the nodes the rule applies to.
+	 */
+	selections: string[]
 	variables: Variable[]
 	checks: Check[]
 }
@@ -57,6 +69,8 @@ export interface CompiledRules {
 	checkCount: number
 	/** Expressions ready for the engine, by their text. Filled as rules are evaluated. */
 	prepared: Map<string, string | Element>
+	/** The paths that are evaluated once per document (shortcuts.ts). Filled along with `prepared`. */
+	once: OncePaths
 }
 
 function elementChildren(parent: Element): Element[] {
@@ -69,10 +83,11 @@ function schematronChildren(parent: Element, name: string): Element[] {
 
 /**
  * A rule's context is an XSLT match pattern, which says what a node has to look like. Turned
- * into a selection from the document: every branch of a union that does not start at the root
- * can match anywhere.
+ * into selections from the document: every branch of a union that does not start at the root
+ * can match anywhere. The branches stay apart, because the engine takes long to put the nodes
+ * of a union into document order, and the caller can do without (evaluate.ts).
  */
-export function contextToSelection(pattern: string): string {
+export function contextToSelections(pattern: string): string[] {
 	const branches: string[] = []
 	let depth = 0
 	let quote: string | null = null
@@ -91,10 +106,7 @@ export function contextToSelection(pattern: string): string {
 		current += character
 	}
 	branches.push(current)
-	return branches
-		.map((branch) => branch.trim())
-		.map((branch) => (branch.startsWith('/') ? branch : `//${branch}`))
-		.join(' | ')
+	return branches.map((branch) => branch.trim()).map((branch) => (branch.startsWith('/') ? branch : `//${branch}`))
 }
 
 /**
@@ -164,6 +176,7 @@ const registeredModules = new Set<string>()
  */
 export function compileRules(id: string, text: string, includes: Record<string, string> = {}): CompiledRules {
 	registerHelpers()
+	registerOnce()
 	const schema = new DOMParser().parseFromString(text, 'application/xml')
 	if (schema.documentElement.namespaceURI !== SCHEMATRON) throw new Error(`Rule set ${id} is not a Schematron file`)
 
@@ -180,6 +193,7 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 		xs: 'http://www.w3.org/2001/XMLSchema',
 		fn: 'http://www.w3.org/2005/xpath-functions',
 		[EXACT_PREFIX]: EXACT_NAMESPACE,
+		[ONCE_PREFIX]: ONCE_NAMESPACE,
 	}
 	for (const declaration of Array.from(schema.getElementsByTagNameNS(SCHEMATRON, 'ns'))) {
 		namespaces[declaration.getAttribute('prefix') ?? ''] = declaration.getAttribute('uri') ?? ''
@@ -248,7 +262,7 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 	const patterns: Pattern[] = patternElements.map((pattern) => ({
 		id: pattern.getAttribute('id') ?? '',
 		rules: schematronChildren(pattern, 'rule').map((rule) => ({
-			selection: repairNumbers(contextToSelection(rule.getAttribute('context') ?? '')),
+			selections: contextToSelections(rule.getAttribute('context') ?? '').map(repairNumbers),
 			variables: variables(rule),
 			checks: [...schematronChildren(rule, 'assert'), ...schematronChildren(rule, 'report')].map((check) => {
 				checkCount++
@@ -264,7 +278,7 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 		})),
 	}))
 
-	return { id, namespaces, patterns, globals, moduleImports, checkCount, prepared: new Map() }
+	return { id, namespaces, patterns, globals, moduleImports, checkCount, prepared: new Map(), once: { trees: [], keys: new Map() } }
 }
 
 /**
@@ -298,13 +312,26 @@ export function withVariables(expression: string, rules: CompiledRules, ruleVari
 	return `let ${bindings.join(', ')} return (${expression})`
 }
 
-/** An expression of a rule as the engine takes it: with its variables and the decimal repair. */
-export function prepare(expression: string, rules: CompiledRules, ruleVariables: Variable[]): string | Element {
+/**
+ * An expression of a rule as the engine takes it: with its variables, the decimal repair and the
+ * shortcuts for unions of names and for "//".
+ *
+ * @param once  Whether the paths from the root of the document are taken out, to be evaluated
+ *              once per document. Such an expression can only be evaluated with what keeps their
+ *              results (evaluate.ts). Without, the expression stands for itself.
+ */
+export function prepare(expression: string, rules: CompiledRules, ruleVariables: Variable[], once = false): string | Element {
 	const complete = withVariables(expression, rules, ruleVariables)
-	let ready = rules.prepared.get(complete)
+	const key = `${once ? 'once' : 'whole'} ${complete}`
+	let ready = rules.prepared.get(key)
 	if (ready === undefined) {
 		ready = repairDecimals(complete)
-		rules.prepared.set(complete, ready)
+		if (typeof ready !== 'string') {
+			joinNameUnions(ready)
+			shortenDescendantSteps(ready)
+			if (once) evaluateRootPathsOnce(ready, rules.once)
+		}
+		rules.prepared.set(key, ready)
 	}
 	return ready
 }

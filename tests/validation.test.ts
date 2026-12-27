@@ -3,11 +3,13 @@
 
 import { describe, expect, it } from 'vitest'
 import { detect, type Detection } from '../src/core/detect.ts'
+import { createDomFacade, inBucket } from '../src/core/validation/dom-facade.ts'
+import { engine } from '../src/core/validation/engine.ts'
 import { describeLocation, validate } from '../src/core/validation/evaluate.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
 import { repairNumbers } from '../src/core/validation/repairs.ts'
 import { applicableRuleSets, applicableSchema } from '../src/core/validation/rule-sets.ts'
-import { compileRules, contextToSelection } from '../src/core/validation/schematron.ts'
+import { compileRules, contextToSelections, prepare } from '../src/core/validation/schematron.ts'
 import { parseXml } from '../src/core/xml.ts'
 import { groupFindings, summarize } from '../src/view/validation-view.ts'
 import { loadRulesFromDisk, loadSchemaFromDisk } from '../tools/node-rules.ts'
@@ -137,11 +139,257 @@ describe('the repairs for what the engine cannot compute', () => {
 	})
 })
 
-describe('contextToSelection', () => {
-	it('lets every branch that does not start at the root match anywhere', () => {
-		expect(contextToSelection('cac:InvoiceLine | cac:CreditNoteLine')).toBe('//cac:InvoiceLine | //cac:CreditNoteLine')
-		expect(contextToSelection('/ubl:Invoice | /cn:CreditNote')).toBe('/ubl:Invoice | /cn:CreditNote')
-		expect(contextToSelection("cac:A[cbc:B = 'x|y']/cac:C[(a | b) = 1]")).toBe("//cac:A[cbc:B = 'x|y']/cac:C[(a | b) = 1]")
+describe('contextToSelections', () => {
+	it('lets every branch that does not start at the root match anywhere, and keeps the branches apart', () => {
+		expect(contextToSelections('cac:InvoiceLine | cac:CreditNoteLine')).toEqual(['//cac:InvoiceLine', '//cac:CreditNoteLine'])
+		expect(contextToSelections('/ubl:Invoice | /cn:CreditNote')).toEqual(['/ubl:Invoice', '/cn:CreditNote'])
+		expect(contextToSelections("cac:A[cbc:B = 'x|y']/cac:C[(a | b) = 1]")).toEqual(["//cac:A[cbc:B = 'x|y']/cac:C[(a | b) = 1]"])
+	})
+})
+
+// Unions are where the engine is slow on long documents, so they are evaluated another way than
+// the engine would. These rules say what that must not change.
+const UNION_RULES = `<?xml version="1.0" encoding="UTF-8"?>
+<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+	<ns prefix="t" uri="urn:test"/>
+	<pattern id="contexts">
+		<rule context="t:b | t:a[@n] | t:*[@n = '2']">
+			<report id="C-1" test="true()">Checked <value-of select="@n"/>.</report>
+		</rule>
+	</pattern>
+	<pattern id="tests">
+		<rule context="/t:list">
+			<assert id="U-1" test="string-join((t:a | t:b)/@n, '') = '123'">The union is not in document order.</assert>
+			<assert id="U-2" test="count(t:a | t:b | t:c) = 3">The union of three names counts wrong.</assert>
+			<assert id="U-3" test="(t:a | t:b)[1]/@n = '1' and (t:a | t:b)[last()]/@n = '3'">The positions in the union are wrong.</assert>
+			<assert id="U-4" test="count(t:a[@n] | t:b) = 3 and count(t:a | t:b/t:d) = 2">A union of other things than names counts wrong.</assert>
+			<assert id="U-5" test="count(//(t:a | t:d)) = 2">The union below a descendant step counts wrong.</assert>
+		</rule>
+	</pattern>
+</schema>`
+
+describe('unions', () => {
+	const document = `<list ${NS}><b n="1"><d/></b><a n="2"/><b n="3"/></list>`
+
+	it('checks the nodes of a context with alternatives in document order, each once', async () => {
+		const result = await validate(compileRules('unions', UNION_RULES), parse(document))
+		const contexts = result.findings.filter((finding) => finding.id === 'C-1')
+		expect(contexts.map((finding) => finding.location)).toEqual(['/list/b[1]', '/list/a', '/list/b[2]'])
+		expect(contexts.map((finding) => finding.message)).toEqual(['Checked 1.', 'Checked 2.', 'Checked 3.'])
+	})
+
+	it('gives a union of names the nodes, the order and the positions it has', async () => {
+		const result = await validate(compileRules('unions', UNION_RULES), parse(document))
+		expect(result.findings.filter((finding) => finding.id !== 'C-1')).toEqual([])
+		expect(result.unevaluated).toEqual([])
+	})
+
+	it('turns a union of names into one step and leaves any other union alone', () => {
+		const rules = compileRules('unions', UNION_RULES)
+		const unions = (expression: string): number => {
+			const ready = prepare(expression, rules, [])
+			if (typeof ready === 'string') throw new Error('the expression was not parsed')
+			return ready.getElementsByTagNameNS('http://www.w3.org/2005/XQueryX', 'unionOp').length
+		}
+		expect(unions('(t:a | t:b)/@n')).toBe(0)
+		expect(unions('count(t:a | t:b | t:c)')).toBe(0)
+		expect(unions('count(t:a[@n] | t:b)')).toBe(1)
+		expect(unions('count(t:a | t:b/t:d)')).toBe(1)
+		expect(unions('count(t:a | @n)')).toBe(1)
+	})
+})
+
+// "//name" is evaluated as one walk through the document where that selects the same nodes. It
+// does not where a predicate counts positions: there are two groups here, so "the first b of
+// its parent" is two nodes and "the first b of all" would be one.
+const DESCENDANT_RULES = `<?xml version="1.0" encoding="UTF-8"?>
+<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+	<ns prefix="t" uri="urn:test"/>
+	<pattern id="contexts">
+		<rule context="t:g/t:b[@n > 1]">
+			<report id="D-0" test="true()">Checked <value-of select="@n"/>.</report>
+		</rule>
+	</pattern>
+	<pattern id="tests">
+		<rule context="/t:list">
+			<assert id="D-1" test="count(//t:b) = 3 and count(//t:b[@n]) = 3 and count(//t:b[@n = '2']) = 1">A plain descendant step counts wrong.</assert>
+			<assert id="D-2" test="string-join(//t:b[not(@n = '2')]/@n, '') = '13'">The descendants are not in document order.</assert>
+			<assert id="D-3" test="count(//t:b[1]) = 2 and string-join(//t:b[1]/@n, '') = '13'">The first of each parent is wrong.</assert>
+			<assert id="D-4" test="string-join(//t:b[last()]/@n, '') = '23' and count(//t:b[position() = 2]) = 1">The positions within each parent are wrong.</assert>
+			<assert id="D-5" test="count(//t:b[xs:integer(@n)]) = 2">A predicate with a number as its value is not taken as a position.</assert>
+			<assert id="D-6" test="count(//t:b[@n][1]) = 2 and count(//t:b[exists(@n) and position() = 1]) = 2">A position behind another predicate is wrong.</assert>
+			<assert id="D-7" test="count(t:g//t:b) = 3 and count(t:g[1]//t:b) = 2 and count(//t:g//t:b[1]) = 2">A descendant step inside a path is wrong.</assert>
+			<assert id="D-8" test="count(//(t:b | t:c)) = 4 and count(//(t:b | t:c)[1]) = 2 and count(//*) = 7">A descendant step before brackets or a wildcard is wrong.</assert>
+			<assert id="D-9" test="count(//t:g[t:b/@n = '3']/t:b) = 1 and count(//t:list) = 1">A descendant step before another step is wrong.</assert>
+		</rule>
+	</pattern>
+</schema>`
+
+describe('descendant steps', () => {
+	const document = `<list ${NS}><g><b n="1"/><b n="2"/><c/></g><g><b n="3"/></g></list>`
+
+	it('selects with "//" what the two steps it stands for select', async () => {
+		const result = await validate(compileRules('descendants', DESCENDANT_RULES), parse(document))
+		expect(result.findings.filter((finding) => finding.id !== 'D-0')).toEqual([])
+		expect(result.unevaluated).toEqual([])
+		expect(result.findings.filter((finding) => finding.id === 'D-0').map((finding) => finding.location)).toEqual([
+			'/list/g[1]/b[2]',
+			'/list/g[2]/b',
+		])
+	})
+
+	it('walks the document once where no predicate counts positions, and only there', () => {
+		const rules = compileRules('descendants', DESCENDANT_RULES)
+		const everyNodeSteps = (expression: string): number => {
+			const ready = prepare(expression, rules, [])
+			if (typeof ready === 'string') throw new Error('the expression was not parsed')
+			return Array.from(ready.getElementsByTagNameNS('http://www.w3.org/2005/XQueryX', 'xpathAxis')).filter(
+				(axis) => axis.textContent === 'descendant-or-self',
+			).length
+		}
+		expect(everyNodeSteps('//t:b')).toBe(0)
+		expect(everyNodeSteps("//t:b[@n = '2'][not(t:c)]/@n")).toBe(0)
+		expect(everyNodeSteps('t:g//t:b[t:c or exists(@n)]')).toBe(0)
+		expect(everyNodeSteps('//(t:b | t:c)')).toBe(0)
+		expect(everyNodeSteps('//t:b[1]')).toBe(1)
+		expect(everyNodeSteps('//t:b[last()]')).toBe(1)
+		expect(everyNodeSteps('//t:b[@n and position() = 1]')).toBe(1)
+		expect(everyNodeSteps('//t:b[xs:integer(@n)]')).toBe(1)
+		expect(everyNodeSteps('//t:b[$limit]')).toBe(1)
+		expect(everyNodeSteps('//(t:b | t:c)[1]')).toBe(1)
+		expect(everyNodeSteps('//@n')).toBe(1)
+		expect(everyNodeSteps('//text()')).toBe(1)
+	})
+})
+
+// A path from the root of the document is evaluated once per document and its nodes are handed
+// to every expression that names it. These rules say what that must not change.
+const ROOT_PATH_RULES = `<?xml version="1.0" encoding="UTF-8"?>
+<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+	<ns prefix="t" uri="urn:test"/>
+	<pattern id="lines">
+		<rule context="t:item">
+			<assert id="R-1" test="not(@unit) or /t:list/t:item/@unit = 'kg'">No item of the list is in kilograms.</assert>
+			<assert id="R-2" test="count(//t:item) = xs:integer(/t:list/@count)">The list has <value-of select="count(//t:item)"/> items, not <value-of select="/t:list/@count"/>.</assert>
+			<assert id="R-3" test="every $n in (1, 2) satisfies count(/t:list/t:item[xs:integer(@n) = $n]) = 1">The numbers 1 and 2 are not there once each.</assert>
+			<assert id="R-4" test="exists(/t:list/t:item[xs:decimal(@price) > 5])">No item costs more than 5.</assert>
+			<assert id="R-5" test="@n = '1' or exists(/t:list/t:item[xs:decimal(@price) > 5])">Not the first item, and none costs more than 5.</assert>
+		</rule>
+	</pattern>
+</schema>`
+
+describe('paths from the root of the document', () => {
+	const list = (items: string, count: number) => `<list ${NS} count="${count}">${items}</list>`
+	const failed = async (rules: ReturnType<typeof compileRules>, document: string) => {
+		const result = await validate(rules, parse(document))
+		return { failed: result.findings.map((finding) => `${finding.id} ${finding.location}`), unevaluated: result.unevaluated.map((entry) => entry.id) }
+	}
+
+	it('gives every rule the nodes of the document that is being checked, not of the one before', async () => {
+		const rules = compileRules('root-paths', ROOT_PATH_RULES)
+		const two = list('<item n="1" unit="kg" price="6"/><item n="2" unit="m" price="1"/>', 2)
+		const three = list('<item n="1" unit="m" price="6"/><item n="2" unit="m" price="1"/><item n="3" price="1"/>', 2)
+		expect(await failed(rules, two)).toEqual({ failed: [], unevaluated: [] })
+		expect(await failed(rules, three)).toEqual({
+			failed: ['R-1 /list/item[1]', 'R-2 /list/item[1]', 'R-1 /list/item[2]', 'R-2 /list/item[2]', 'R-2 /list/item[3]'],
+			unevaluated: [],
+		})
+		expect(await failed(rules, two)).toEqual({ failed: [], unevaluated: [] })
+		const result = await validate(rules, parse(three))
+		expect(result.findings[1]!.message).toBe('The list has 3 items, not 2.')
+	})
+
+	it('takes a path out of an expression once, however often it is named, and leaves a path that uses a variable', () => {
+		const rules = compileRules('root-paths', ROOT_PATH_RULES)
+		const calls = (expression: string): number => {
+			const ready = prepare(expression, rules, [], true)
+			if (typeof ready === 'string') throw new Error('the expression was not parsed')
+			return Array.from(ready.getElementsByTagNameNS('http://www.w3.org/2005/XQueryX', 'functionName')).filter(
+				(name) => name.textContent === 'nodes',
+			).length
+		}
+		expect(calls('count(//t:item) + count(//t:item) + count(/t:list/t:item/@unit)')).toBe(3)
+		expect(rules.once.trees.length).toBe(2)
+		expect(calls('exists(//t:item)')).toBe(1)
+		expect(rules.once.trees.length).toBe(2)
+		expect(calls('every $n in (1, 2) satisfies count(/t:list/t:item[xs:integer(@n) = $n]) = 1')).toBe(0)
+		expect(calls('t:item/@unit')).toBe(0)
+		// a path that gives values, not nodes, stays where it is
+		expect(calls('sum(/t:list/t:item/xs:decimal(@price))')).toBe(0)
+		expect(rules.once.trees.length).toBe(2)
+	})
+
+	it('answers as the expression as written does when a path cannot be evaluated', async () => {
+		const rules = compileRules('root-paths', ROOT_PATH_RULES)
+		// The second price is no number, so the path over the prices raises an error.
+		const document = parse(list('<item n="1" unit="kg" price="6"/><item n="2" unit="kg" price="viel"/>', 2))
+		const items = Array.from(document.documentElement.childNodes)
+		const written = (test: string, item: number): boolean | string => {
+			try {
+				return engine.evaluateXPathToBoolean(prepare(test, rules, []), items[item - 1]!, null, null, {
+					namespaceResolver: (prefix: string) => rules.namespaces[prefix] ?? null,
+					language: engine.evaluateXPath.XQUERY_3_1_LANGUAGE,
+				})
+			} catch {
+				return 'error'
+			}
+		}
+		const result = await validate(rules, document)
+		const outcome = (id: string, item: number): boolean | string => {
+			const location = `/list/item[${item}]`
+			if (result.unevaluated.some((entry) => entry.id === id && entry.location === location)) return 'error'
+			return !result.findings.some((finding) => finding.id === id && finding.location === location)
+		}
+		const price = 'exists(/t:list/t:item[xs:decimal(@price) > 5])'
+		for (const item of [1, 2]) {
+			expect(outcome('R-1', item)).toBe(written("not(@unit) or /t:list/t:item/@unit = 'kg'", item))
+			expect(outcome('R-4', item)).toBe(written(price, item))
+			expect(outcome('R-5', item)).toBe(written(`@n = '1' or ${price}`, item))
+		}
+		// the path fails where it is asked for, and only there: the first item never asks
+		expect([outcome('R-1', 1), outcome('R-4', 1), outcome('R-5', 1), outcome('R-5', 2)]).toEqual([true, 'error', true, 'error'])
+	})
+})
+
+describe('the reader the engine gets for the document', () => {
+	it('sorts a node into a bucket as the engine does', () => {
+		const document = parse('<a xmlns:p="urn:p" x="1" p:y="2"><b>text<![CDATA[data]]></b><!--note--><?target value?><p:name/></a>')
+		const root = document.documentElement
+		const nodes: Node[] = [document, root, root.attributes[0]!, root.attributes[1]!]
+		for (const element of [root, ...Array.from(root.getElementsByTagName('*'))]) nodes.push(...Array.from(element.childNodes))
+		const buckets = ['type-1', 'type-2', 'type-3', 'type-4', 'type-7', 'type-8', 'type-9', 'type-1-or-type-2'] as const
+		const names = ['name-a', 'name-b', 'name-x', 'name-y', 'name-name', 'name-', 'name', 'empty', 'name-ab'] as const
+		expect(nodes.length).toBe(10)
+		for (const node of nodes) {
+			const expected = engine.getBucketsForNode(node as never)
+			for (const bucket of [...buckets, ...names]) {
+				expect(`${node.nodeName} ${bucket} ${inBucket(node, bucket)}`).toBe(`${node.nodeName} ${bucket} ${expected.includes(bucket)}`)
+			}
+		}
+	})
+
+	it('answers what the engine answers itself, for parents with few and with many children', () => {
+		const many = Array.from({ length: 80 }, (_, index) => `<i n="${index}"/>text<!--c-->`).join('')
+		const document = parse(`<a><few><i/>text<j/></few><many>${many}</many></a>`)
+		const facade = createDomFacade()
+		const base = engine.domFacade
+		for (const parent of [document.documentElement, ...Array.from(document.getElementsByTagName('*'))]) {
+			for (const bucket of [null, 'type-1', 'type-3', 'type-8', 'name-i', 'name-j', 'type-1-or-type-2'] as const) {
+				const node = parent as never
+				expect(facade.getChildNodes(node, bucket)).toEqual(base.getChildNodes(node, bucket))
+				// asked twice: the second answer comes from what was kept
+				expect(facade.getChildNodes(node, bucket)).toEqual(base.getChildNodes(node, bucket))
+				expect(facade.getFirstChild(node, bucket)).toBe(base.getFirstChild(node, bucket))
+				expect(facade.getLastChild(node, bucket)).toBe(base.getLastChild(node, bucket))
+				expect(facade.getNextSibling(node, bucket)).toBe(base.getNextSibling(node, bucket))
+				expect(facade.getPreviousSibling(node, bucket)).toBe(base.getPreviousSibling(node, bucket))
+				expect(facade.getParentNode(node, bucket)).toBe(base.getParentNode(node, bucket))
+			}
+		}
+		const attribute = document.getElementsByTagName('i')[1]!.attributes[0]! as never
+		expect(facade.getParentNode(attribute)).toBe(base.getParentNode(attribute))
+		expect(facade.getParentNode(attribute, 'name-i')).toBe(base.getParentNode(attribute, 'name-i'))
+		expect(facade.getParentNode(attribute, 'type-3')).toBe(base.getParentNode(attribute, 'type-3'))
 	})
 })
 
