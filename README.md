@@ -1,4 +1,9 @@
-# einvoiceview
+<h1>
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="public/logo-dark.svg">
+        <img src="public/logo-light.svg" alt="einvoiceview" width="330">
+    </picture>
+</h1>
 
 A viewer for electronic invoices and other structured business documents. You drop a PDF or an XML
 file and see the data that is embedded in it. The file is processed in your browser and is not

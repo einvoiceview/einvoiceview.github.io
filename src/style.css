@@ -70,15 +70,35 @@ main {
 .site-header {
 	display: flex;
 	justify-content: space-between;
-	align-items: baseline;
+	align-items: center;
 	padding-top: 1rem;
 	padding-bottom: 1rem;
 }
 
 .brand {
-	font-weight: 600;
-	text-decoration: none;
-	color: var(--text);
+	display: block;
+}
+
+/* The logo comes in two files, one for a light and one for a dark background. */
+
+.logo {
+	display: block;
+	width: auto;
+	height: 1.75rem;
+}
+
+.logo-dark {
+	display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+	.logo-light {
+		display: none;
+	}
+
+	.logo-dark {
+		display: block;
+	}
 }
 
 main {
@@ -896,5 +916,14 @@ summary:focus-visible {
 	.doc {
 		padding: 0;
 		border: 0;
+	}
+
+	/* paper is light, whatever the screen is */
+	.logo-light {
+		display: block;
+	}
+
+	.logo-dark {
+		display: none;
 	}
 }

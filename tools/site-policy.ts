@@ -24,6 +24,8 @@ const SHARED_DIRECTIVES = [
 	"script-src 'self' 'wasm-unsafe-eval'",
 	"style-src 'self'",
 	"img-src 'self'",
+	// the file that names the site's icons for a phone's home screen (public/site.webmanifest)
+	"manifest-src 'self'",
 	"worker-src 'self'",
 	"base-uri 'none'",
 	"form-action 'none'",

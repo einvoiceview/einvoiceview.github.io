@@ -234,6 +234,38 @@ test('legal notice and privacy notice are reachable from every page, in both lan
 	expect(problems).toEqual([])
 })
 
+test('every page carries the logo and the icons', async ({ page, request }) => {
+	const problems = watchProblems(page)
+	for (const address of ['./', './en/', './impressum/', './en/privacy/']) {
+		await page.goto(address)
+		// one logo is shown, the one for a light background, and it has loaded
+		const logo = page.locator('.brand img:visible')
+		await expect(logo).toHaveCount(1)
+		await expect(logo).toHaveAttribute('alt', 'einvoiceview')
+		await expect(logo).toHaveAttribute('src', /logo-light\.svg$/)
+		expect(await logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+		// every icon the page names is there, however deep the page lies
+		const links = await page
+			.locator('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]')
+			.evaluateAll((elements) => elements.map((element) => (element as HTMLLinkElement).href))
+		expect(links).toHaveLength(4)
+		for (const link of links) expect((await request.get(link)).status(), link).toBe(200)
+	}
+
+	// on a dark background the other logo
+	await page.emulateMedia({ colorScheme: 'dark' })
+	await expect(page.locator('.brand img:visible')).toHaveAttribute('src', /logo-dark\.svg$/)
+
+	// the manifest names icons that exist, and the policy lets the browser read it
+	const address = await page.locator('link[rel="manifest"]').evaluate((element) => (element as HTMLLinkElement).href)
+	const manifest = (await (await request.get(address)).json()) as { name: string; icons: { src: string }[] }
+	expect(manifest.name).toBe('einvoiceview')
+	expect(manifest.icons).toHaveLength(2)
+	for (const icon of manifest.icons) expect((await request.get(new URL(icon.src, address).href)).status(), icon.src).toBe(200)
+	expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("manifest-src 'self'")
+	expect(problems).toEqual([])
+})
+
 test('the page cannot open connections, and the service worker adds the policy as a header', async ({ page }) => {
 	await page.goto('./')
 
