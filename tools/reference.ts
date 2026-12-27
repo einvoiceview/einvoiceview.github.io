@@ -106,12 +106,21 @@ function* filesBelow(folder: string, pattern: RegExp): Generator<string> {
 	}
 }
 
+// Rules the reference gets wrong. SaxonJS computes integers as floating point numbers. The IBAN
+// checksum is the remainder of a number with 24 digits, of which a floating point number keeps
+// 16: xs:integer('123456781234567890131412') mod 97 gives 1 in SaxonJS and is 23. On the sample
+// invoices of the ZUGFeRD corpus it therefore accepts a wrong IBAN and refuses correct ones. The
+// evaluator computes these exactly (repairs.ts), and its unit tests hold it to that. The two are
+// not compared on these rules.
+const REFERENCE_CANNOT = new Set(['BR-DE-19', 'BR-DE-20'])
+
 class Tally {
 	title: string
 	total = 0
 	same = 0
 	aborted = 0
 	skippedOnly = 0
+	setAside = 0
 	different: string[] = []
 
 	constructor(title: string) {
@@ -120,11 +129,15 @@ class Tally {
 
 	add(label: string, expected: Outcome, actual: Outcome): void {
 		this.total++
+		const comparable = (failed: string[]): string => JSON.stringify(failed.filter((id) => !REFERENCE_CANNOT.has(id)))
+		if (!expected.aborted && comparable(expected.failed) === comparable(actual.failed) && JSON.stringify(expected.failed) !== JSON.stringify(actual.failed)) {
+			this.setAside++
+		}
 		if (expected.aborted) {
 			this.aborted++
-		} else if (JSON.stringify(expected.failed) === JSON.stringify(actual.failed) && actual.skipped === 0) {
+		} else if (comparable(expected.failed) === comparable(actual.failed) && actual.skipped === 0) {
 			this.same++
-		} else if (JSON.stringify(expected.failed) === JSON.stringify(actual.failed)) {
+		} else if (comparable(expected.failed) === comparable(actual.failed)) {
 			// same failed rules, but the evaluator met an error in a rule where the reference did not
 			this.skippedOnly++
 		} else {
@@ -139,7 +152,8 @@ class Tally {
 		console.log(
 			`${this.title}: ${this.total} documents, same failed rules in ${this.same} of ${compared}` +
 				(this.aborted > 0 ? `, reference aborted on ${this.aborted}` : '') +
-				(this.skippedOnly > 0 ? `, evaluator skipped a rule the reference could evaluate in ${this.skippedOnly}` : ''),
+				(this.skippedOnly > 0 ? `, evaluator skipped a rule the reference could evaluate in ${this.skippedOnly}` : '') +
+				(this.setAside > 0 ? `, ${this.setAside} of them apart from ${[...REFERENCE_CANNOT].join(' and ')}, which the reference cannot compute` : ''),
 		)
 		for (const line of this.different.slice(0, 10)) console.log(`    DIFFERENT ${line}`)
 		return this.different.length === 0

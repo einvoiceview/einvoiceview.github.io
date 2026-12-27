@@ -7,7 +7,7 @@ import { createDomFacade, inBucket } from '../src/core/validation/dom-facade.ts'
 import { engine } from '../src/core/validation/engine.ts'
 import { describeLocation, validate } from '../src/core/validation/evaluate.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
-import { repairNumbers } from '../src/core/validation/repairs.ts'
+import { exactly, exactSum, repairNumbers } from '../src/core/validation/repairs.ts'
 import { applicableRuleSets, applicableSchema } from '../src/core/validation/rule-sets.ts'
 import { compileRules, contextToSelections, prepare } from '../src/core/validation/schematron.ts'
 import { parseXml } from '../src/core/xml.ts'
@@ -114,6 +114,57 @@ describe('the repairs for what the engine cannot compute', () => {
 		const thirds = '<item price="3.3"/><item price="3.3"/><item price="3.3"/>'
 		expect((await check(`<list ${NS} total="9.91">${thirds}</list>`)).failed).toEqual([])
 		expect((await check(`<list ${NS} total="9.92">${thirds}</list>`)).failed).toEqual(['L-1'])
+	})
+
+	it('subtracts and sums where the digits in front cancel', async () => {
+		// 18310.63 - 17808.00 is 502.630000000001 in floating point: wrong in the fifteenth digit
+		const items = '<item price="18310.63"/><item price="-17808.00"/>'
+		const total = async (value: string) => (await check(`<list ${NS} total="${value}">${items}</list>`)).failed.filter((id) => id === 'L-1')
+		expect(await total('502.64')).toEqual([])
+		expect(await total('502.65')).toEqual(['L-1'])
+	})
+
+	it('computes on the decimal digits of the values', () => {
+		expect(exactly('subtract', 18310.63, 17808)).toBe(502.63)
+		expect(exactly('add', 0.1, 0.2)).toBe(0.3)
+		expect(exactly('add', 336.9, 0.01)).toBe(336.91)
+		expect(exactly('subtract', 0.1, 0.3)).toBe(-0.2)
+		expect(exactly('multiply', 1.15, 100)).toBe(115)
+		expect(exactly('multiply', 3.3, 3)).toBe(9.9)
+		expect(exactly('multiply', -0.07, 100)).toBe(-7)
+		expect(exactly('add', 1e-7, 2e-7)).toBe(3e-7)
+		expect(exactly('multiply', 1e21, 10)).toBe(1e22)
+		expect(exactly('add', 5, 7)).toBe(12)
+		expect(exactSum([0.1, 0.2, 0.3])).toBe(0.6)
+		expect(exactSum([10000.1, -9999.9, 0.01])).toBe(0.21)
+		expect(exactSum([])).toBe(0)
+		// what floating point gives for the same
+		expect(18310.63 - 17808).not.toBe(502.63)
+		expect(1.15 * 100).not.toBe(115)
+		expect(10000.1 - 9999.9 + 0.01).not.toBe(0.21)
+	})
+
+	it('repairs decimals only: an integer stays an integer and a double a double', async () => {
+		const rules = compileRules(
+			'types',
+			`<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+				<ns prefix="t" uri="urn:test"/>
+				<pattern id="types">
+					<rule context="/t:list">
+						<assert id="T-1" test="xs:decimal(@a) - xs:decimal(@b) = xs:decimal(@c)">The difference of two decimals is wrong.</assert>
+						<assert id="T-2" test="xs:decimal('1.15') * 100 = 115 and xs:decimal('0.1') + xs:decimal('0.2') = 0.3">A product or a sum of decimals is wrong.</assert>
+						<assert id="T-3" test="(3 - 1) instance of xs:integer and (3 * 2) instance of xs:integer and sum((1, 2)) instance of xs:integer">An integer did not stay one.</assert>
+						<assert id="T-4" test="(xs:double('0.1') + xs:double('0.2')) instance of xs:double and xs:double('0.1') + xs:double('0.2') != 0.3">A double did not stay one.</assert>
+						<assert id="T-5" test="(@a - 1) instance of xs:double and empty(() + 1) and empty(sum(()) [. != 0])">A value without a type, or no value, is handled wrong.</assert>
+						<assert id="T-6" test="xs:decimal(@a) - xs:decimal(@b) - xs:decimal(@c) = 0 and (xs:decimal(@a) - xs:decimal(@b)) * 100 = 50263">A chain of operations is wrong.</assert>
+						<assert id="T-7" test="sum((xs:decimal(@a), -xs:decimal(@b))) = xs:decimal(@c) and sum((), 0.5) = 0.5">A sum is wrong.</assert>
+					</rule>
+				</pattern>
+			</schema>`,
+		)
+		const result = await validate(rules, parse(`<list ${NS} a="18310.63" b="17808.00" c="502.63"/>`))
+		expect(result.findings.map((finding) => finding.id)).toEqual([])
+		expect(result.unevaluated).toEqual([])
 	})
 
 	it('computes the remainder of a number with 24 digits, as the IBAN checksum needs', async () => {

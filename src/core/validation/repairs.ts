@@ -7,10 +7,12 @@
 // engine, by rewriting the affected spots of an expression before it is evaluated:
 //
 // 1. Decimals are computed in binary floating point: 0.1 + 0.2 is not 0.3, and a correct invoice
-//    with 336.90 + 0.01 = 336.91 fails the rule that checks the amount due. After every addition,
-//    subtraction, multiplication, division and sum, a decimal result is brought back to
-//    15 significant digits, which removes the noise and leaves any amount with up to 15 digits as
-//    exact arithmetic gives it.
+//    with 336.90 + 0.01 = 336.91 fails the rule that checks the amount due. Additions,
+//    subtractions, multiplications and sums of decimals are therefore computed again on the
+//    decimal digits of the values, with whole numbers of any length, and that result is used.
+//    Rounding the result is not enough: 18310.63 - 17808.00 gives 502.630000000001, wrong in
+//    the fifteenth digit, because the digits in front cancel. A division has no exact decimal
+//    result in general; its result is brought back to 15 significant digits.
 // 2. Integers end at 15 digits. The IBAN checksum computes the remainder of a number with 24:
 //    as an integer that raises an error, as a decimal it gives a wrong result without one.
 //    "xs:integer(X) mod N" and "xs:decimal(X) mod N" are sent to a helper that computes exactly.
@@ -25,6 +27,65 @@ export const EXACT_PREFIX = 'eivexact'
 const XQUERYX = 'http://www.w3.org/2005/XQueryX'
 const XML_SCHEMA = 'http://www.w3.org/2001/XMLSchema'
 
+/** A decimal as a whole number and the count of its decimal places: 18310.63 is 1831063 and 2. */
+interface Scaled {
+	digits: bigint
+	scale: number
+}
+
+/**
+ * The decimal digits of a number. The engine holds a decimal as a floating point number; the
+ * shortest text that gives the same number back is the decimal it stands for, as long as that
+ * has no more than 15 significant digits.
+ */
+function scaled(value: number): Scaled | null {
+	if (!Number.isFinite(value)) return null
+	const match = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(value))
+	if (!match) return null
+	const [, sign = '', whole = '', fraction = '', exponent = '0'] = match
+	let digits = BigInt(whole + fraction)
+	let scale = fraction.length - Number(exponent)
+	if (scale < 0) {
+		digits *= 10n ** BigInt(-scale)
+		scale = 0
+	}
+	return { digits: sign ? -digits : digits, scale }
+}
+
+function unscaled({ digits, scale }: Scaled): number {
+	const negative = digits < 0n
+	const text = (negative ? -digits : digits).toString().padStart(scale + 1, '0')
+	const whole = text.slice(0, text.length - scale)
+	return Number(`${negative ? '-' : ''}${whole}${scale > 0 ? `.${text.slice(text.length - scale)}` : ''}`)
+}
+
+function aligned(a: Scaled, b: Scaled): [bigint, bigint, number] {
+	const scale = Math.max(a.scale, b.scale)
+	return [a.digits * 10n ** BigInt(scale - a.scale), b.digits * 10n ** BigInt(scale - b.scale), scale]
+}
+
+/** The sum, difference or product of two decimals, computed on their digits. */
+export function exactly(operation: 'add' | 'subtract' | 'multiply', a: number, b: number): number {
+	const x = scaled(a)
+	const y = scaled(b)
+	if (!x || !y) return operation === 'add' ? a + b : operation === 'subtract' ? a - b : a * b
+	if (operation === 'multiply') return unscaled({ digits: x.digits * y.digits, scale: x.scale + y.scale })
+	const [left, right, scale] = aligned(x, y)
+	return unscaled({ digits: operation === 'add' ? left + right : left - right, scale })
+}
+
+/** The sum of decimals, computed on their digits. */
+export function exactSum(values: number[]): number {
+	let total: Scaled = { digits: 0n, scale: 0 }
+	for (const value of values) {
+		const next = scaled(value)
+		if (!next) return values.reduce((sum, entry) => sum + entry, 0)
+		const [left, right, scale] = aligned(total, next)
+		total = { digits: left + right, scale }
+	}
+	return unscaled(total)
+}
+
 let registered = false
 
 /** Makes the exact helpers known to the engine. Safe to call more than once. */
@@ -38,6 +99,22 @@ export function registerHelpers(): void {
 		'xs:decimal?',
 		(_context: unknown, value: number | null) =>
 			value === null || !Number.isFinite(value) ? value : Number(value.toPrecision(15)),
+	)
+
+	for (const operation of ['add', 'subtract', 'multiply'] as const) {
+		engine.registerCustomXPathFunction(
+			{ namespaceURI: EXACT_NAMESPACE, localName: operation },
+			['xs:decimal?', 'xs:decimal?'],
+			'xs:decimal?',
+			(_context: unknown, a: number | null, b: number | null) => (a === null || b === null ? null : exactly(operation, a, b)),
+		)
+	}
+
+	engine.registerCustomXPathFunction(
+		{ namespaceURI: EXACT_NAMESPACE, localName: 'sum' },
+		['xs:decimal*'],
+		'xs:decimal',
+		(_context: unknown, values: number[]) => exactSum(values),
 	)
 
 	engine.registerCustomXPathFunction(
@@ -103,17 +180,34 @@ export function repairNumbers(expression: string): string {
 	}
 }
 
-const ARITHMETIC = new Set(['addOp', 'subtractOp', 'multiplyOp', 'divOp'])
-
 // Only decimals are repaired. An integer stays an integer and a double stays a double: the type
-// of a value decides what may be done with it. The 0 marks where the wrapped expression goes.
-const WRAPPER =
-	`let $${EXACT_PREFIX}value := 0 return ` +
-	`if ($${EXACT_PREFIX}value instance of xs:decimal and not($${EXACT_PREFIX}value instance of xs:integer)) ` +
-	`then ${EXACT_PREFIX}:snap($${EXACT_PREFIX}value) else $${EXACT_PREFIX}value`
+// of a value decides what may be done with it. So the engine computes the result its own way
+// first, and only where that is a decimal which is no integer, the repaired result takes its
+// place. The numbers 1 and 2 mark where the parts of the wrapped expression go.
+const VALUE = `${EXACT_PREFIX}value`
+const LEFT = `${EXACT_PREFIX}left`
+const RIGHT = `${EXACT_PREFIX}right`
+const ITEMS = `${EXACT_PREFIX}items`
+const IS_DECIMAL = `$${VALUE} instance of xs:decimal and not($${VALUE} instance of xs:integer)`
+
+const binary = (operator: string, helper: string): string =>
+	`let $${LEFT} := 1, $${RIGHT} := 2, $${VALUE} := $${LEFT} ${operator} $${RIGHT} return ` +
+	`if (${IS_DECIMAL}) then ${EXACT_PREFIX}:${helper}($${LEFT}, $${RIGHT}) else $${VALUE}`
+
+const WRAPPERS = {
+	addOp: binary('+', 'add'),
+	subtractOp: binary('-', 'subtract'),
+	multiplyOp: binary('*', 'multiply'),
+	// a sum of one argument: the items are added on their digits
+	sum: `let $${ITEMS} := data(1), $${VALUE} := sum($${ITEMS}) return if (${IS_DECIMAL}) then ${EXACT_PREFIX}:sum($${ITEMS}) else $${VALUE}`,
+	// a division, and a sum with a value for the empty case: the result is rounded
+	rounded: `let $${VALUE} := 1 return if (${IS_DECIMAL}) then ${EXACT_PREFIX}:snap($${VALUE}) else $${VALUE}`,
+} as const
+
+type WrapperKind = keyof typeof WRAPPERS
 
 let factory: Document | null = null
-let wrapper: Element | null = null
+const wrappers = new Map<WrapperKind, Element>()
 let wrapperCount = 0
 
 function elementChildren(element: Element): Element[] {
@@ -132,19 +226,46 @@ function isSum(element: Element): boolean {
 	)
 }
 
-function wrap(target: Element): void {
-	const copy = wrapper!.cloneNode(true) as Element
-	// each use gets a variable name of its own: the engine refuses the same name twice in a scope
-	const from = `${EXACT_PREFIX}value`
-	const unique = `${from}${++wrapperCount}`
+/** How an arithmetic expression is wrapped and which of its parts go into the wrapper, or null. */
+function wrapping(element: Element): { kind: WrapperKind; parts: Element[] } | null {
+	if (element.namespaceURI !== XQUERYX) return null
+	const name = element.localName
+	if (name === 'addOp' || name === 'subtractOp' || name === 'multiplyOp') {
+		const operands = elementChildren(element).map((operand) => elementChildren(operand))
+		const [first, second] = operands
+		// two operands with one expression each is what the engine's parser gives; anything else is left to rounding
+		if (operands.length === 2 && first?.length === 1 && second?.length === 1) return { kind: name, parts: [first[0]!, second[0]!] }
+		return { kind: 'rounded', parts: [element] }
+	}
+	if (name === 'divOp') return { kind: 'rounded', parts: [element] }
+	if (isSum(element)) {
+		const list = elementChildren(element).find((child) => child.localName === 'arguments')
+		const given = list ? elementChildren(list) : []
+		return given.length === 1 ? { kind: 'sum', parts: [given[0]!] } : { kind: 'rounded', parts: [element] }
+	}
+	return null
+}
+
+function wrap(target: Element, kind: WrapperKind, parts: Element[]): void {
+	const copy = wrappers.get(kind)!.cloneNode(true) as Element
+	// each use gets variable names of its own: the engine refuses the same name twice in a scope
+	const count = ++wrapperCount
+	const names = new Set([VALUE, LEFT, RIGHT, ITEMS])
 	for (const element of Array.from(copy.getElementsByTagNameNS(XQUERYX, '*'))) {
-		if (element.childNodes.length === 1 && element.firstChild?.nodeType === 3 && element.textContent === from) {
-			element.textContent = unique
+		if (element.childNodes.length === 1 && element.firstChild?.nodeType === 3 && names.has(element.textContent ?? '')) {
+			element.textContent = `${element.textContent}${count}`
 		}
 	}
-	const placeholder = copy.getElementsByTagNameNS(XQUERYX, 'integerConstantExpr')[0]!
+	// the marks, by their number
+	const marks = new Map<string, Element>()
+	for (const constant of Array.from(copy.getElementsByTagNameNS(XQUERYX, 'integerConstantExpr'))) {
+		marks.set(constant.textContent?.trim() ?? '', constant)
+	}
 	target.parentNode!.replaceChild(copy, target)
-	placeholder.parentNode!.replaceChild(target, placeholder)
+	parts.forEach((part, index) => {
+		const mark = marks.get(String(index + 1))!
+		mark.parentNode!.replaceChild(part, mark)
+	})
 }
 
 /**
@@ -163,17 +284,20 @@ export function repairDecimals(expression: string): string | Element {
 	const parse = (text: string, settings: object): Element =>
 		engine.parseScript(text, settings, factory!) as unknown as Element
 	try {
-		wrapper ??= parse(WRAPPER, options).getElementsByTagNameNS(XQUERYX, 'flworExpr')[0]!
-		const tree = parse(expression, { language: LANGUAGE })
-		const targets: Element[] = []
-		const visit = (element: Element): void => {
-			if (element.namespaceURI === XQUERYX && (ARITHMETIC.has(element.localName) || isSum(element))) {
-				targets.push(element)
+		if (wrappers.size === 0) {
+			for (const [kind, text] of Object.entries(WRAPPERS)) {
+				wrappers.set(kind as WrapperKind, parse(text, options).getElementsByTagNameNS(XQUERYX, 'flworExpr')[0]!)
 			}
+		}
+		const tree = parse(expression, { language: LANGUAGE })
+		const targets: { target: Element; kind: WrapperKind; parts: Element[] }[] = []
+		const visit = (element: Element): void => {
+			const found = wrapping(element)
+			if (found) targets.push({ target: element, ...found })
 			for (const child of elementChildren(element)) visit(child)
 		}
 		visit(tree)
-		for (const target of targets) wrap(target)
+		for (const { target, kind, parts } of targets) wrap(target, kind, parts)
 		return tree
 	} catch {
 		return expression
