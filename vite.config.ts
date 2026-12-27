@@ -23,6 +23,8 @@ export default defineConfig({
 				datenschutz: 'datenschutz/index.html',
 				legalNotice: 'en/legal-notice/index.html',
 				privacy: 'en/privacy/index.html',
+				testdaten: 'testdaten/index.html',
+				testData: 'en/test-data/index.html',
 			},
 		},
 	},

@@ -263,9 +263,50 @@ test('legal notice and privacy notice are reachable from every page, in both lan
 	expect(problems).toEqual([])
 })
 
+test('the sources of test data are listed in both languages and reachable from the start page', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	await page.locator('.intro').getByRole('link', { name: 'Testdaten' }).click()
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Testdaten')
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['XRechnung', 'ZUGFeRD und Factur-X', 'EN 16931', 'Peppol', 'Order-X'])
+
+	// every source is a link to its publisher, and each of the eight has its own
+	const sources = page.locator('main h3 a')
+	await expect(sources).toHaveCount(8)
+	const addresses = await sources.evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href))
+	expect(addresses).toEqual([
+		'https://github.com/itplr-kosit/xrechnung-testsuite',
+		'https://www.ferd-net.de/faqs/zugferd-beispielrechnungen',
+		'https://github.com/ZUGFeRD/corpus',
+		'https://fnfe-mpe.org/factur-x/',
+		'https://github.com/ConnectingEurope/eInvoicing-EN16931',
+		'https://github.com/OpenPEPPOL/peppol-bis-invoice-3',
+		'https://docs.peppol.eu/poacc/upgrade-3/',
+		'https://www.ferd-net.de/download-order-x',
+	])
+	// a link to another site says nothing about where the visitor comes from
+	for (const link of await page.locator('main a[href^="http"]').all()) await expect(link).toHaveAttribute('rel', 'noopener')
+	await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer')
+
+	// the English counterpart names the same sources, and leads back to the viewer
+	await page.getByRole('link', { name: 'English' }).click()
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Test data')
+	expect(await page.locator('main h3 a').evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href))).toEqual(addresses)
+	await page.locator('main').getByRole('link', { name: 'viewer' }).click()
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-invoice viewer')
+
+	// the footer of every page leads there
+	for (const [address, name] of [['./impressum/', 'Testdaten'], ['./en/privacy/', 'Test data'], ['./en/', 'Test data']] as const) {
+		await page.goto(address)
+		await page.locator('.site-footer').getByRole('link', { name }).click()
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+	}
+	expect(problems).toEqual([])
+})
+
 test('every page carries the logo and the icons', async ({ page, request }) => {
 	const problems = watchProblems(page)
-	for (const address of ['./', './en/', './impressum/', './en/privacy/']) {
+	for (const address of ['./', './en/', './impressum/', './en/privacy/', './testdaten/', './en/test-data/']) {
 		await page.goto(address)
 		// one logo is shown, the one for a light background, and it has loaded
 		const logo = page.locator('.brand img:visible')
