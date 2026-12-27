@@ -8,7 +8,7 @@ import { defineConfig, devices } from '@playwright/test'
 // Content-Security-Policy and the service worker. Without EIV_BASE_URL they build the site and
 // serve it locally; with it they test a deployed copy, for example
 //
-//     EIV_BASE_URL=https://graealex.github.io/einvoiceview/ npm run test:e2e
+//     EIV_BASE_URL=https://einvoiceview.github.io/ npm run test:e2e
 const deployed = process.env.EIV_BASE_URL
 
 export default defineConfig({

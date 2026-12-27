@@ -9,7 +9,7 @@ such as an order, and want to read what is in it.
 
 ## Status
 
-Early test version, published for testing at <https://graealex.github.io/einvoiceview/>.
+Early test version, published for testing at <https://einvoiceview.github.io/>.
 
 What it does today:
 

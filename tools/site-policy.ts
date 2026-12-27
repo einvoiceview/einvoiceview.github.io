@@ -35,7 +35,7 @@ const HEADER_ONLY_DIRECTIVES = ["frame-ancestors 'none'"]
 export const META_POLICY = SHARED_DIRECTIVES.join('; ')
 export const HEADER_POLICY = [...SHARED_DIRECTIVES, ...HEADER_ONLY_DIRECTIVES].join('; ')
 
-const DEFAULT_REPOSITORY_URL = 'https://github.com/graealex/einvoiceview'
+const DEFAULT_REPOSITORY_URL = 'https://github.com/einvoiceview/einvoiceview.github.io'
 
 export function sitePolicy(): Plugin {
 	const repositoryUrl = process.env.EIV_REPOSITORY_URL || DEFAULT_REPOSITORY_URL
