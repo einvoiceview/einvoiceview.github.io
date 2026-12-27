@@ -11,6 +11,11 @@
 // - Whether search engines may index the site. Off unless EIV_INDEXABLE is "true", so that a
 //   test deployment stays out of search results.
 // - Where the source code is, for the link in the footer.
+// - What a search engine or a site that shows a link preview needs to know about a page: its
+//   one address, its counterpart in the other language, title, description and an image. These
+//   need the address the site is published at, which the build is told as EIV_SITE_URL. A build
+//   that is not told leaves them out. With an address and EIV_INDEXABLE, the build also writes
+//   sitemap.xml and robots.txt.
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -39,9 +44,78 @@ export const HEADER_POLICY = [...SHARED_DIRECTIVES, ...HEADER_ONLY_DIRECTIVES].j
 
 const DEFAULT_REPOSITORY_URL = 'https://github.com/einvoiceview/einvoiceview.github.io'
 
+// The pages of the site: each German page with its English counterpart, as paths below the
+// site's address. A page that is not listed here stops the build, so that none is forgotten.
+const PAGES: { de: string; en: string }[] = [
+	{ de: '', en: 'en/' },
+	{ de: 'testdaten/', en: 'en/test-data/' },
+	{ de: 'impressum/', en: 'en/legal-notice/' },
+	{ de: 'datenschutz/', en: 'en/privacy/' },
+]
+
+// A page's title as the value of an attribute. It is HTML text already, so only the quote needs care.
+const escapeAttribute = (text: string): string => text.replaceAll('"', '&quot;')
+
+/**
+ * The tags that tell a search engine which address a page has and which page is its
+ * counterpart in the other language, and tell a site that shows a preview of a link what to show.
+ *
+ * @param path     the page's file below the root, such as "/en/index.html"
+ * @param siteUrl  the address the site is published at, without a slash at its end
+ */
+function pageTags(html: string, path: string, siteUrl: string): string[] {
+	const page = path.replace(/^\//, '').replace(/index\.html$/, '')
+	const pair = PAGES.find((entry) => entry.de === page || entry.en === page)
+	if (!pair) throw new Error(`the page ${path} is not in the list of pages in tools/site-policy.ts`)
+	const address = (below: string): string => `${siteUrl}/${below}`
+	const language = pair.de === page ? 'de' : 'en'
+	const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? ''
+	const description = /<meta name="description" content="([^"]*)">/.exec(html)?.[1] ?? ''
+	return [
+		`<link rel="canonical" href="${address(page)}">`,
+		`<link rel="alternate" hreflang="de" href="${address(pair.de)}">`,
+		`<link rel="alternate" hreflang="en" href="${address(pair.en)}">`,
+		`<link rel="alternate" hreflang="x-default" href="${address(pair.de)}">`,
+		'<meta property="og:type" content="website">',
+		'<meta property="og:site_name" content="einvoiceview">',
+		`<meta property="og:url" content="${address(page)}">`,
+		`<meta property="og:locale" content="${language === 'de' ? 'de_DE' : 'en_GB'}">`,
+		`<meta property="og:title" content="${escapeAttribute(title)}">`,
+		...(description ? [`<meta property="og:description" content="${description}">`] : []),
+		`<meta property="og:image" content="${address('icon-512.png')}">`,
+		'<meta property="og:image:width" content="512">',
+		'<meta property="og:image:height" content="512">',
+		'<meta name="twitter:card" content="summary">',
+	]
+}
+
+/** The list of all pages for search engines, each with its counterpart in the other language. */
+function sitemap(siteUrl: string): string {
+	const entries = PAGES.flatMap((pair) =>
+		[pair.de, pair.en].map((page) =>
+			[
+				'\t<url>',
+				`\t\t<loc>${siteUrl}/${page}</loc>`,
+				`\t\t<xhtml:link rel="alternate" hreflang="de" href="${siteUrl}/${pair.de}"/>`,
+				`\t\t<xhtml:link rel="alternate" hreflang="en" href="${siteUrl}/${pair.en}"/>`,
+				`\t\t<xhtml:link rel="alternate" hreflang="x-default" href="${siteUrl}/${pair.de}"/>`,
+				'\t</url>',
+			].join('\n'),
+		),
+	)
+	return [
+		'<?xml version="1.0" encoding="UTF-8"?>',
+		'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+		...entries,
+		'</urlset>',
+		'',
+	].join('\n')
+}
+
 export function sitePolicy(): Plugin {
 	const repositoryUrl = process.env.EIV_REPOSITORY_URL || DEFAULT_REPOSITORY_URL
 	const indexable = process.env.EIV_INDEXABLE === 'true'
+	const siteUrl = (process.env.EIV_SITE_URL ?? '').replace(/\/+$/, '')
 	let building = false
 	let root = process.cwd()
 
@@ -55,7 +129,7 @@ export function sitePolicy(): Plugin {
 
 		transformIndexHtml: {
 			order: 'pre',
-			handler(html) {
+			handler(html, context) {
 				const head = ['<meta charset="utf-8">']
 				// The development server injects styles and talks to the page over a WebSocket,
 				// which this policy forbids. It is for the built site.
@@ -64,6 +138,9 @@ export function sitePolicy(): Plugin {
 				}
 				if (!indexable) {
 					head.push('<meta name="robots" content="noindex">')
+				}
+				if (building && siteUrl) {
+					head.push(...pageTags(html, context.path, siteUrl))
 				}
 				if (!html.includes(head[0]!)) {
 					throw new Error('every page must start its head with <meta charset="utf-8">')
@@ -83,6 +160,14 @@ export function sitePolicy(): Plugin {
 				fileName: 'service-worker.js',
 				source: template.replace('__CONTENT_SECURITY_POLICY__', JSON.stringify(HEADER_POLICY)),
 			})
+			if (siteUrl && indexable) {
+				this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap(siteUrl) })
+				this.emitFile({
+					type: 'asset',
+					fileName: 'robots.txt',
+					source: `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`,
+				})
+			}
 		},
 	}
 }

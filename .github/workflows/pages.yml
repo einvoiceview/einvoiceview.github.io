@@ -27,6 +27,8 @@ jobs:
             - run: npm ci
             - name: Type check and unit tests
               run: npm run check
+            - id: pages
+              uses: actions/configure-pages@v6
             - name: Build
               run: npm run build
               env:
@@ -34,7 +36,9 @@ jobs:
                   EIV_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
                   # the site is public: search engines may list it
                   EIV_INDEXABLE: 'true'
-            - uses: actions/configure-pages@v6
+                  # the address the site is published at, for the sitemap and for the tags that
+                  # name each page's address and its counterpart in the other language
+                  EIV_SITE_URL: ${{ steps.pages.outputs.base_url }}
             - uses: actions/upload-pages-artifact@v5
               with:
                   path: dist

@@ -24,6 +24,8 @@ export default defineConfig({
 		? undefined
 		: {
 				command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+				// built as the published site is: told its address and open to search engines
+				env: { EIV_SITE_URL: 'http://localhost:4173', EIV_INDEXABLE: 'true' },
 				url: 'http://localhost:4173/',
 				reuseExistingServer: false,
 				timeout: 120_000,

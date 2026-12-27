@@ -304,6 +304,49 @@ test('the sources of test data are listed in both languages and reachable from t
 	expect(problems).toEqual([])
 })
 
+test('a search engine learns the address of every page, its counterpart in the other language and where the sitemap is', async ({ page, request, baseURL }) => {
+	const site = (baseURL ?? '').replace(/\/+$/, '')
+	const pairs = [
+		['', 'en/'],
+		['testdaten/', 'en/test-data/'],
+		['impressum/', 'en/legal-notice/'],
+		['datenschutz/', 'en/privacy/'],
+	] as const
+	for (const [de, en] of pairs) {
+		for (const path of [de, en]) {
+			await page.goto(`./${path}`)
+			const href = (selector: string) => page.locator(selector).getAttribute('href')
+			const content = (selector: string) => page.locator(selector).getAttribute('content')
+			expect(await href('link[rel="canonical"]')).toBe(`${site}/${path}`)
+			expect(await href('link[rel="alternate"][hreflang="de"]')).toBe(`${site}/${de}`)
+			expect(await href('link[rel="alternate"][hreflang="en"]')).toBe(`${site}/${en}`)
+			expect(await href('link[rel="alternate"][hreflang="x-default"]')).toBe(`${site}/${de}`)
+			await expect(page.locator('meta[name="robots"]')).toHaveCount(0)
+			// what a preview of a link to the page shows: its own title, and an image that exists
+			expect(await content('meta[property="og:title"]')).toBe(await page.title())
+			expect(await content('meta[property="og:url"]')).toBe(`${site}/${path}`)
+			expect(await content('meta[property="og:locale"]')).toBe(path === de ? 'de_DE' : 'en_GB')
+			expect((await request.get((await content('meta[property="og:image"]'))!)).status()).toBe(200)
+		}
+	}
+	// the start page describes itself, and the preview says the same
+	await page.goto('./')
+	const description = await page.locator('meta[name="description"]').getAttribute('content')
+	expect(description).toContain('XRechnung')
+	expect(await page.locator('meta[property="og:description"]').getAttribute('content')).toBe(description)
+
+	// the sitemap lists every page once, and every address in it is there
+	const sitemap = await (await request.get('./sitemap.xml')).text()
+	const listed = [...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]!)
+	expect([...listed].sort()).toEqual(pairs.flat().map((path) => `${site}/${path}`).sort())
+	for (const address of listed) expect((await request.get(address)).status(), address).toBe(200)
+	expect(sitemap.match(/hreflang="x-default"/g)).toHaveLength(8)
+
+	const robots = await (await request.get('./robots.txt')).text()
+	expect(robots).toContain(`Sitemap: ${site}/sitemap.xml`)
+	expect(robots).not.toContain('Disallow')
+})
+
 test('every page carries the logo and the icons', async ({ page, request }) => {
 	const problems = watchProblems(page)
 	for (const address of ['./', './en/', './impressum/', './en/privacy/', './testdaten/', './en/test-data/']) {
