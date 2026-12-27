@@ -89,6 +89,50 @@ function pageTags(html: string, path: string, siteUrl: string): string[] {
 	]
 }
 
+/**
+ * What a page says about itself in the form search engines read (schema.org as JSON-LD): the start
+ * pages describe the viewer as a web application, and a page with a list of questions and
+ * answers repeats them. The questions are read from the page, so they stand in one place only:
+ * inside an element with the class "faq", each as a heading followed by one paragraph.
+ */
+function structuredData(html: string, path: string, siteUrl: string): string[] {
+	const page = path.replace(/^\//, '').replace(/index\.html$/, '')
+	const plain = (text: string): string => text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
+	const items: object[] = []
+	if (page === '' || page === 'en/') {
+		items.push({
+			'@context': 'https://schema.org',
+			'@type': 'WebApplication',
+			name: 'einvoiceview',
+			url: `${siteUrl}/${page}`,
+			description: /<meta name="description" content="([^"]*)">/.exec(html)?.[1] ?? '',
+			inLanguage: page === '' ? 'de' : 'en',
+			applicationCategory: 'BusinessApplication',
+			operatingSystem: 'Any',
+			browserRequirements: 'Requires JavaScript',
+			isAccessibleForFree: true,
+			offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+			license: 'https://www.gnu.org/licenses/gpl-3.0.html',
+		})
+	}
+	const faq = /<div class="faq">([\s\S]*?)<\/div>/.exec(html)?.[1]
+	if (faq) {
+		const questions = [...faq.matchAll(/<h3>([\s\S]*?)<\/h3>\s*<p>([\s\S]*?)<\/p>/g)]
+		if (questions.length === 0) throw new Error(`the questions on ${path} are not a heading followed by one paragraph each`)
+		items.push({
+			'@context': 'https://schema.org',
+			'@type': 'FAQPage',
+			mainEntity: questions.map(([, question = '', answer = '']) => ({
+				'@type': 'Question',
+				name: plain(question),
+				acceptedAnswer: { '@type': 'Answer', text: plain(answer) },
+			})),
+		})
+	}
+	// "<" written as an escape, so that nothing in the data can end the element it stands in
+	return items.map((item) => `<script type="application/ld+json">${JSON.stringify(item).replaceAll('<', '\\u003c')}</script>`)
+}
+
 /** The list of all pages for search engines, each with its counterpart in the other language. */
 function sitemap(siteUrl: string): string {
 	const entries = PAGES.flatMap((pair) =>
@@ -140,7 +184,7 @@ export function sitePolicy(): Plugin {
 					head.push('<meta name="robots" content="noindex">')
 				}
 				if (building && siteUrl) {
-					head.push(...pageTags(html, context.path, siteUrl))
+					head.push(...pageTags(html, context.path, siteUrl), ...structuredData(html, context.path, siteUrl))
 				}
 				if (!html.includes(head[0]!)) {
 					throw new Error('every page must start its head with <meta charset="utf-8">')

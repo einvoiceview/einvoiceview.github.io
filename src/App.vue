@@ -17,6 +17,7 @@ import { hasDocumentView, LoadError, loadFile, type LoadedEntry, type LoadedFile
 import { applicableRuleSets } from './core/validation/rule-sets.ts'
 import { t } from './i18n.ts'
 import { loadPdfJs } from './pdfjs.ts'
+import type { SampleId } from './samples/index.ts'
 import { downloadBytes } from './view/download.ts'
 
 type State =
@@ -52,19 +53,32 @@ function describe(error: unknown): string {
 	return t.errorUnexpected
 }
 
-async function open(input: File): Promise<void> {
+// Opens what `read` gives as the bytes of a file with this name. Returns whether it is the file
+// that is shown now: a file opened after it takes its place.
+async function show(name: string, read: () => Promise<Uint8Array>): Promise<boolean> {
 	const current = ++run
-	state.value = { status: 'loading', name: input.name }
+	state.value = { status: 'loading', name }
 	try {
-		const bytes = new Uint8Array(await input.arrayBuffer())
-		const loaded = await loadFile(input.name, bytes, loadPdfJs)
-		if (current !== run) return
+		const loaded = await loadFile(name, await read(), loadPdfJs)
+		if (current !== run) return false
 		state.value = { status: 'loaded', file: loaded }
 		select(loaded.preferred)
+		return true
 	} catch (error) {
-		if (current !== run) return
-		state.value = { status: 'failed', name: input.name, message: describe(error) }
+		if (current === run) state.value = { status: 'failed', name, message: describe(error) }
+		return false
 	}
+}
+
+async function open(input: File): Promise<void> {
+	await show(input.name, async () => new Uint8Array(await input.arrayBuffer()))
+}
+
+// A sample invoice is opened like a file the visitor chose. The one with faults is shown with
+// its check, which is what its button promises.
+async function openSample(id: SampleId): Promise<void> {
+	const shown = await show(t.samples[id].fileName, async () => (await import('./samples/index.ts')).loadSample(id))
+	if (shown && id === 'faulty' && checkable.value) view.value = 'check'
 }
 
 // A document that the viewer can lay out is shown that way first, any other as its outline.
@@ -75,6 +89,11 @@ function select(index: number): void {
 
 function download(target: LoadedEntry): void {
 	downloadBytes(target.name, target.bytes)
+}
+
+// The document as the browser prints it: the style sheet leaves everything else off the paper.
+function print(): void {
+	window.print()
 }
 
 // A file can be dropped anywhere on the page. Without these handlers a drop beside the marked
@@ -129,7 +148,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<DropZone :compact="state.status === 'loaded'" :dragging="dragging" @file="open" />
+	<DropZone :compact="state.status === 'loaded'" :dragging="dragging" @file="open" @sample="openSample" />
 
 	<p v-if="state.status === 'loading'" class="status" role="status">{{ state.name }}: {{ t.loading }}</p>
 
@@ -196,6 +215,10 @@ onBeforeUnmount(() => {
 					>
 						{{ t.viewCheck }}
 					</button>
+				</div>
+
+				<div v-if="view === 'document' && hasDocumentView(entry)" class="toolbar">
+					<button type="button" class="button" @click="print">{{ t.print }}</button>
 				</div>
 
 				<InvoiceView

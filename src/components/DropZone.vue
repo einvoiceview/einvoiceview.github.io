@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { t } from '../i18n.ts'
+import type { SampleId } from '../samples/index.ts'
 
 defineProps<{
 	/** Once a file is open the area shrinks to a single row. */
@@ -12,7 +13,10 @@ defineProps<{
 	dragging: boolean
 }>()
 
-const emit = defineEmits<{ file: [file: File] }>()
+const emit = defineEmits<{ file: [file: File]; sample: [id: SampleId] }>()
+
+// for a visitor without a file at hand: the invented invoices of src/samples
+const samples: SampleId[] = ['xrechnung', 'zugferd', 'faulty']
 
 const input = ref<HTMLInputElement | null>(null)
 
@@ -40,5 +44,11 @@ function onChange(): void {
 			@change="onChange"
 		/>
 		<p class="drop-privacy">{{ t.dropPrivacy }}</p>
+		<p v-if="!compact" class="drop-samples">
+			<span>{{ t.sampleLead }}</span>
+			<button v-for="id in samples" :key="id" type="button" class="button" @click="emit('sample', id)">
+				{{ t.samples[id].label }}
+			</button>
+		</p>
 	</div>
 </template>

@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Erfundene Beispielrechnung von einvoiceview. Alle Namen, Nummern und Beträge sind erdacht. -->
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+	<rsm:ExchangedDocumentContext>
+		<ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter>
+	</rsm:ExchangedDocumentContext>
+	<rsm:ExchangedDocument>
+		<ram:ID>R-2026-0815</ram:ID>
+		<ram:TypeCode>380</ram:TypeCode>
+		<ram:IssueDateTime><udt:DateTimeString format="102">20261201</udt:DateTimeString></ram:IssueDateTime>
+		<ram:IncludedNote><ram:Content>Vielen Dank für Ihren Auftrag.</ram:Content><ram:SubjectCode>AAI</ram:SubjectCode></ram:IncludedNote>
+	</rsm:ExchangedDocument>
+	<rsm:SupplyChainTradeTransaction>
+		<ram:IncludedSupplyChainTradeLineItem>
+			<ram:AssociatedDocumentLineDocument><ram:LineID>1</ram:LineID></ram:AssociatedDocumentLineDocument>
+			<ram:SpecifiedTradeProduct>
+				<ram:SellerAssignedID>B-1</ram:SellerAssignedID>
+				<ram:Name>Beratung</ram:Name>
+				<ram:Description>Beratung vor Ort</ram:Description>
+			</ram:SpecifiedTradeProduct>
+			<ram:SpecifiedLineTradeAgreement>
+				<ram:NetPriceProductTradePrice><ram:ChargeAmount>80.00</ram:ChargeAmount></ram:NetPriceProductTradePrice>
+			</ram:SpecifiedLineTradeAgreement>
+			<ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="HUR">2</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery>
+			<ram:SpecifiedLineTradeSettlement>
+				<ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:ApplicableTradeTax>
+				<ram:SpecifiedTradeAllowanceCharge>
+					<ram:ChargeIndicator><udt:Indicator>false</udt:Indicator></ram:ChargeIndicator>
+					<ram:ActualAmount>10.00</ram:ActualAmount>
+					<ram:Reason>Rabatt</ram:Reason>
+				</ram:SpecifiedTradeAllowanceCharge>
+				<ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>150.00</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation>
+			</ram:SpecifiedLineTradeSettlement>
+		</ram:IncludedSupplyChainTradeLineItem>
+		<ram:IncludedSupplyChainTradeLineItem>
+			<ram:AssociatedDocumentLineDocument>
+				<ram:LineID>2</ram:LineID>
+				<ram:IncludedNote><ram:Content>Lieferung per Post</ram:Content></ram:IncludedNote>
+			</ram:AssociatedDocumentLineDocument>
+			<ram:SpecifiedTradeProduct>
+				<ram:GlobalID schemeID="0160">4012345678901</ram:GlobalID>
+				<ram:SellerAssignedID>H-7</ram:SellerAssignedID>
+				<ram:BuyerAssignedID>KH-7</ram:BuyerAssignedID>
+				<ram:Name>Handbuch</ram:Name>
+				<ram:ApplicableProductCharacteristic><ram:Description>Einband</ram:Description><ram:Value>fest</ram:Value></ram:ApplicableProductCharacteristic>
+				<ram:DesignatedProductClassification><ram:ClassCode listID="STI">22110000</ram:ClassCode></ram:DesignatedProductClassification>
+				<ram:OriginTradeCountry><ram:ID>DE</ram:ID></ram:OriginTradeCountry>
+			</ram:SpecifiedTradeProduct>
+			<ram:SpecifiedLineTradeAgreement>
+				<ram:BuyerOrderReferencedDocument><ram:LineID>3</ram:LineID></ram:BuyerOrderReferencedDocument>
+				<ram:NetPriceProductTradePrice><ram:ChargeAmount>10.00</ram:ChargeAmount></ram:NetPriceProductTradePrice>
+			</ram:SpecifiedLineTradeAgreement>
+			<ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="C62">5</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery>
+			<ram:SpecifiedLineTradeSettlement>
+				<ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:ApplicableTradeTax>
+				<ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>50.00</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation>
+			</ram:SpecifiedLineTradeSettlement>
+		</ram:IncludedSupplyChainTradeLineItem>
+		<ram:ApplicableHeaderTradeAgreement>
+			<ram:BuyerReference>04011000-12345-03</ram:BuyerReference>
+			<ram:SellerTradeParty>
+				<ram:ID>L-100</ram:ID>
+				<ram:Name>Beispiel Lieferant GmbH</ram:Name>
+				<ram:Description>Geschäftsführerin: Erika Beispiel</ram:Description>
+				<ram:SpecifiedLegalOrganization>
+					<ram:ID>HRB 12345</ram:ID>
+					<ram:TradingBusinessName>Beispiel Handel</ram:TradingBusinessName>
+				</ram:SpecifiedLegalOrganization>
+				<ram:DefinedTradeContact>
+					<ram:PersonName>Erika Beispiel</ram:PersonName>
+					<ram:TelephoneUniversalCommunication><ram:CompleteNumber>+49 30 1234567</ram:CompleteNumber></ram:TelephoneUniversalCommunication>
+					<ram:EmailURIUniversalCommunication><ram:URIID>erika@lieferant.example</ram:URIID></ram:EmailURIUniversalCommunication>
+				</ram:DefinedTradeContact>
+				<ram:PostalTradeAddress>
+					<ram:PostcodeCode>12345</ram:PostcodeCode>
+					<ram:LineOne>Musterweg 1</ram:LineOne>
+					<ram:LineTwo>Hof 2</ram:LineTwo>
+					<ram:CityName>Musterstadt</ram:CityName>
+					<ram:CountryID>DE</ram:CountryID>
+				</ram:PostalTradeAddress>
+				<ram:URIUniversalCommunication><ram:URIID schemeID="EM">rechnung@lieferant.example</ram:URIID></ram:URIUniversalCommunication>
+				<ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">DE123456789</ram:ID></ram:SpecifiedTaxRegistration>
+				<ram:SpecifiedTaxRegistration><ram:ID schemeID="FC">12/345/67890</ram:ID></ram:SpecifiedTaxRegistration>
+			</ram:SellerTradeParty>
+			<ram:BuyerTradeParty>
+				<ram:ID>K-200</ram:ID>
+				<ram:Name>Muster Kunde AG</ram:Name>
+				<ram:PostalTradeAddress>
+					<ram:PostcodeCode>54321</ram:PostcodeCode>
+					<ram:LineOne>Kundenstraße 5</ram:LineOne>
+					<ram:CityName>Kundenhausen</ram:CityName>
+					<ram:CountryID>DE</ram:CountryID>
+				</ram:PostalTradeAddress>
+				<ram:URIUniversalCommunication><ram:URIID schemeID="EM">einkauf@kunde.example</ram:URIID></ram:URIUniversalCommunication>
+				<ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">DE987654321</ram:ID></ram:SpecifiedTaxRegistration>
+			</ram:BuyerTradeParty>
+			<ram:SellerOrderReferencedDocument><ram:IssuerAssignedID>A-0042</ram:IssuerAssignedID></ram:SellerOrderReferencedDocument>
+			<ram:BuyerOrderReferencedDocument><ram:IssuerAssignedID>B-4711</ram:IssuerAssignedID></ram:BuyerOrderReferencedDocument>
+			<ram:ContractReferencedDocument><ram:IssuerAssignedID>V-17</ram:IssuerAssignedID></ram:ContractReferencedDocument>
+			<ram:AdditionalReferencedDocument>
+				<ram:IssuerAssignedID>ANL-1</ram:IssuerAssignedID>
+				<ram:TypeCode>916</ram:TypeCode>
+				<ram:Name>Leistungsnachweis</ram:Name>
+				<ram:AttachmentBinaryObject mimeCode="text/csv" filename="nachweis.csv">TGVpc3R1bmdzbmFjaHdlaXM=</ram:AttachmentBinaryObject>
+			</ram:AdditionalReferencedDocument>
+			<ram:SpecifiedProcuringProject><ram:ID>P-9</ram:ID><ram:Name>Projekt Neun</ram:Name></ram:SpecifiedProcuringProject>
+		</ram:ApplicableHeaderTradeAgreement>
+		<ram:ApplicableHeaderTradeDelivery>
+			<ram:ShipToTradeParty>
+				<ram:Name>Lager Nord</ram:Name>
+				<ram:PostalTradeAddress>
+					<ram:PostcodeCode>54321</ram:PostcodeCode>
+					<ram:LineOne>Rampe 3</ram:LineOne>
+					<ram:CityName>Kundenhausen</ram:CityName>
+					<ram:CountryID>DE</ram:CountryID>
+				</ram:PostalTradeAddress>
+			</ram:ShipToTradeParty>
+			<ram:ActualDeliverySupplyChainEvent><ram:OccurrenceDateTime><udt:DateTimeString format="102">20261128</udt:DateTimeString></ram:OccurrenceDateTime></ram:ActualDeliverySupplyChainEvent>
+		</ram:ApplicableHeaderTradeDelivery>
+		<ram:ApplicableHeaderTradeSettlement>
+			<ram:PaymentReference>R-2026-0815</ram:PaymentReference>
+			<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+			<ram:SpecifiedTradeSettlementPaymentMeans>
+				<ram:TypeCode>58</ram:TypeCode>
+				<ram:Information>SEPA-Überweisung</ram:Information>
+				<ram:PayeePartyCreditorFinancialAccount>
+					<ram:IBANID>DE02120300000000202051</ram:IBANID>
+					<ram:AccountName>Beispiel Lieferant GmbH</ram:AccountName>
+				</ram:PayeePartyCreditorFinancialAccount>
+				<ram:PayeeSpecifiedCreditorFinancialInstitution><ram:BICID>BYLADEM1001</ram:BICID></ram:PayeeSpecifiedCreditorFinancialInstitution>
+			</ram:SpecifiedTradeSettlementPaymentMeans>
+			<ram:ApplicableTradeTax>
+				<ram:CalculatedAmount>36.10</ram:CalculatedAmount>
+				<ram:TypeCode>VAT</ram:TypeCode>
+				<ram:BasisAmount>190.00</ram:BasisAmount>
+				<ram:CategoryCode>S</ram:CategoryCode>
+				<ram:RateApplicablePercent>19</ram:RateApplicablePercent>
+			</ram:ApplicableTradeTax>
+			<ram:BillingSpecifiedPeriod>
+				<ram:StartDateTime><udt:DateTimeString format="102">20261101</udt:DateTimeString></ram:StartDateTime>
+				<ram:EndDateTime><udt:DateTimeString format="102">20261130</udt:DateTimeString></ram:EndDateTime>
+			</ram:BillingSpecifiedPeriod>
+			<ram:SpecifiedTradeAllowanceCharge>
+				<ram:ChargeIndicator><udt:Indicator>false</udt:Indicator></ram:ChargeIndicator>
+				<ram:CalculationPercent>5</ram:CalculationPercent>
+				<ram:BasisAmount>200.00</ram:BasisAmount>
+				<ram:ActualAmount>10.00</ram:ActualAmount>
+				<ram:ReasonCode>95</ram:ReasonCode>
+				<ram:Reason>Treuerabatt</ram:Reason>
+				<ram:CategoryTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:CategoryTradeTax>
+			</ram:SpecifiedTradeAllowanceCharge>
+			<ram:SpecifiedTradePaymentTerms>
+				<ram:Description>Zahlbar innerhalb von 30 Tagen ohne Abzug.</ram:Description>
+				<ram:DueDateDateTime><udt:DateTimeString format="102">20261231</udt:DateTimeString></ram:DueDateDateTime>
+			</ram:SpecifiedTradePaymentTerms>
+			<ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+				<ram:LineTotalAmount>200.00</ram:LineTotalAmount>
+				<ram:AllowanceTotalAmount>10.00</ram:AllowanceTotalAmount>
+				<ram:TaxBasisTotalAmount>190.00</ram:TaxBasisTotalAmount>
+				<ram:TaxTotalAmount currencyID="EUR">36.10</ram:TaxTotalAmount>
+				<ram:GrandTotalAmount>226.10</ram:GrandTotalAmount>
+				<ram:DuePayableAmount>226.10</ram:DuePayableAmount>
+			</ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+		</ram:ApplicableHeaderTradeSettlement>
+	</rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>

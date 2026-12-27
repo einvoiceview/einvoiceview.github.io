@@ -7,6 +7,7 @@
 import type { Detection, DocumentKind, Syntax } from './core/detect.ts'
 import type { LoadedEntry } from './core/load.ts'
 import type { Severity } from './core/validation/schematron.ts'
+import type { SampleId } from './samples/index.ts'
 
 export type Locale = 'de' | 'en'
 
@@ -15,6 +16,10 @@ export interface Messages {
 	dropChoose: string
 	dropAgain: string
 	dropPrivacy: string
+	sampleLead: string
+	samples: Record<SampleId, { label: string; fileName: string }>
+	print: string
+	checkDisclaimer: string
 	loading: string
 	framed: string
 	errorUnsupported: string
@@ -68,6 +73,14 @@ const de: Messages = {
 	dropChoose: 'Datei auswählen',
 	dropAgain: 'Andere Datei öffnen',
 	dropPrivacy: 'Die Datei wird in Ihrem Browser verarbeitet und nicht hochgeladen.',
+	sampleLead: 'Oder ein Beispiel laden:',
+	samples: {
+		xrechnung: { label: 'XRechnung', fileName: 'beispiel-xrechnung.xml' },
+		zugferd: { label: 'ZUGFeRD (PDF)', fileName: 'beispiel-zugferd.pdf' },
+		faulty: { label: 'Rechnung mit Fehlern', fileName: 'beispiel-mit-fehlern.xml' },
+	},
+	print: 'Drucken',
+	checkDisclaimer: 'Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder rechtliche Beratung.',
 	loading: 'Die Datei wird gelesen.',
 	framed: 'Der Viewer läuft nicht innerhalb einer anderen Seite.',
 	errorUnsupported: 'Diese Datei ist weder ein PDF noch eine XML-Datei.',
@@ -157,6 +170,14 @@ const en: Messages = {
 	dropChoose: 'Choose a file',
 	dropAgain: 'Open another file',
 	dropPrivacy: 'The file is processed in your browser and is not uploaded.',
+	sampleLead: 'Or load a sample:',
+	samples: {
+		xrechnung: { label: 'XRechnung', fileName: 'sample-xrechnung.xml' },
+		zugferd: { label: 'ZUGFeRD (PDF)', fileName: 'sample-zugferd.pdf' },
+		faulty: { label: 'Invoice with errors', fileName: 'sample-with-errors.xml' },
+	},
+	print: 'Print',
+	checkDisclaimer: 'The result is an aid without warranty and replaces no tax or legal advice.',
 	loading: 'Reading the file.',
 	framed: 'The viewer does not run inside another page.',
 	errorUnsupported: 'This file is neither a PDF nor an XML file.',

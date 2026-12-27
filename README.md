@@ -35,6 +35,8 @@ What it does today:
   document. For an XRechnung it shows a broken rule as an error, a warning or a note the way the
   validator of the KoSIT does, whose configuration sets these levels
 - shows any XML document as an outline of labelled values and as formatted XML
+- offers three invented sample invoices for a visitor without a file at hand: an XRechnung, a
+  ZUGFeRD PDF and an invoice with errors
 
 The rule files and the schemas are in [rules](rules), unchanged, each under the license or notice
 of its publisher. The schema check is done by libxml2, compiled to WebAssembly

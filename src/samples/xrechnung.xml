@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Erfundene Beispielrechnung von einvoiceview. Alle Namen, Nummern und Beträge sind erdacht. -->
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+	<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>
+	<cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID>
+	<cbc:ID>R-2026-0815</cbc:ID>
+	<cbc:IssueDate>2026-12-01</cbc:IssueDate>
+	<cbc:DueDate>2026-12-31</cbc:DueDate>
+	<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
+	<cbc:Note>#AAI#Vielen Dank für Ihren Auftrag.</cbc:Note>
+	<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+	<cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>
+	<cac:InvoicePeriod><cbc:StartDate>2026-11-01</cbc:StartDate><cbc:EndDate>2026-11-30</cbc:EndDate></cac:InvoicePeriod>
+	<cac:OrderReference><cbc:ID>B-4711</cbc:ID><cbc:SalesOrderID>A-0042</cbc:SalesOrderID></cac:OrderReference>
+	<cac:ContractDocumentReference><cbc:ID>V-17</cbc:ID></cac:ContractDocumentReference>
+	<cac:AdditionalDocumentReference>
+		<cbc:ID>ANL-1</cbc:ID>
+		<cbc:DocumentDescription>Leistungsnachweis</cbc:DocumentDescription>
+		<cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/csv" filename="nachweis.csv">TGVpc3R1bmdzbmFjaHdlaXM=</cbc:EmbeddedDocumentBinaryObject></cac:Attachment>
+	</cac:AdditionalDocumentReference>
+	<cac:ProjectReference><cbc:ID>P-9</cbc:ID></cac:ProjectReference>
+	<cac:AccountingSupplierParty>
+		<cac:Party>
+			<cbc:EndpointID schemeID="EM">rechnung@lieferant.example</cbc:EndpointID>
+			<cac:PartyIdentification><cbc:ID>L-100</cbc:ID></cac:PartyIdentification>
+			<cac:PartyName><cbc:Name>Beispiel Handel</cbc:Name></cac:PartyName>
+			<cac:PostalAddress>
+				<cbc:StreetName>Musterweg 1</cbc:StreetName>
+				<cbc:AdditionalStreetName>Hof 2</cbc:AdditionalStreetName>
+				<cbc:CityName>Musterstadt</cbc:CityName>
+				<cbc:PostalZone>12345</cbc:PostalZone>
+				<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>
+			</cac:PostalAddress>
+			<cac:PartyTaxScheme><cbc:CompanyID>DE123456789</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>
+			<cac:PartyTaxScheme><cbc:CompanyID>12/345/67890</cbc:CompanyID><cac:TaxScheme><cbc:ID>FC</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>
+			<cac:PartyLegalEntity>
+				<cbc:RegistrationName>Beispiel Lieferant GmbH</cbc:RegistrationName>
+				<cbc:CompanyID>HRB 12345</cbc:CompanyID>
+				<cbc:CompanyLegalForm>Geschäftsführerin: Erika Beispiel</cbc:CompanyLegalForm>
+			</cac:PartyLegalEntity>
+			<cac:Contact>
+				<cbc:Name>Erika Beispiel</cbc:Name>
+				<cbc:Telephone>+49 30 1234567</cbc:Telephone>
+				<cbc:ElectronicMail>erika@lieferant.example</cbc:ElectronicMail>
+			</cac:Contact>
+		</cac:Party>
+	</cac:AccountingSupplierParty>
+	<cac:AccountingCustomerParty>
+		<cac:Party>
+			<cbc:EndpointID schemeID="EM">einkauf@kunde.example</cbc:EndpointID>
+			<cac:PartyIdentification><cbc:ID>K-200</cbc:ID></cac:PartyIdentification>
+			<cac:PostalAddress>
+				<cbc:StreetName>Kundenstraße 5</cbc:StreetName>
+				<cbc:CityName>Kundenhausen</cbc:CityName>
+				<cbc:PostalZone>54321</cbc:PostalZone>
+				<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>
+			</cac:PostalAddress>
+			<cac:PartyTaxScheme><cbc:CompanyID>DE987654321</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>
+			<cac:PartyLegalEntity><cbc:RegistrationName>Muster Kunde AG</cbc:RegistrationName></cac:PartyLegalEntity>
+		</cac:Party>
+	</cac:AccountingCustomerParty>
+	<cac:Delivery>
+		<cbc:ActualDeliveryDate>2026-11-28</cbc:ActualDeliveryDate>
+		<cac:DeliveryLocation>
+			<cac:Address>
+				<cbc:StreetName>Rampe 3</cbc:StreetName>
+				<cbc:CityName>Kundenhausen</cbc:CityName>
+				<cbc:PostalZone>54321</cbc:PostalZone>
+				<cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country>
+			</cac:Address>
+		</cac:DeliveryLocation>
+		<cac:DeliveryParty><cac:PartyName><cbc:Name>Lager Nord</cbc:Name></cac:PartyName></cac:DeliveryParty>
+	</cac:Delivery>
+	<cac:PaymentMeans>
+		<cbc:PaymentMeansCode name="SEPA-Überweisung">58</cbc:PaymentMeansCode>
+		<cbc:PaymentID>R-2026-0815</cbc:PaymentID>
+		<cac:PayeeFinancialAccount>
+			<cbc:ID>DE02120300000000202051</cbc:ID>
+			<cbc:Name>Beispiel Lieferant GmbH</cbc:Name>
+			<cac:FinancialInstitutionBranch><cbc:ID>BYLADEM1001</cbc:ID></cac:FinancialInstitutionBranch>
+		</cac:PayeeFinancialAccount>
+	</cac:PaymentMeans>
+	<cac:PaymentTerms><cbc:Note>Zahlbar innerhalb von 30 Tagen ohne Abzug.</cbc:Note></cac:PaymentTerms>
+	<cac:AllowanceCharge>
+		<cbc:ChargeIndicator>false</cbc:ChargeIndicator>
+		<cbc:AllowanceChargeReasonCode>95</cbc:AllowanceChargeReasonCode>
+		<cbc:AllowanceChargeReason>Treuerabatt</cbc:AllowanceChargeReason>
+		<cbc:MultiplierFactorNumeric>5</cbc:MultiplierFactorNumeric>
+		<cbc:Amount currencyID="EUR">10.00</cbc:Amount>
+		<cbc:BaseAmount currencyID="EUR">200.00</cbc:BaseAmount>
+		<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>
+	</cac:AllowanceCharge>
+	<cac:TaxTotal>
+		<cbc:TaxAmount currencyID="EUR">36.10</cbc:TaxAmount>
+		<cac:TaxSubtotal>
+			<cbc:TaxableAmount currencyID="EUR">190.00</cbc:TaxableAmount>
+			<cbc:TaxAmount currencyID="EUR">36.10</cbc:TaxAmount>
+			<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>
+		</cac:TaxSubtotal>
+	</cac:TaxTotal>
+	<cac:LegalMonetaryTotal>
+		<cbc:LineExtensionAmount currencyID="EUR">200.00</cbc:LineExtensionAmount>
+		<cbc:TaxExclusiveAmount currencyID="EUR">190.00</cbc:TaxExclusiveAmount>
+		<cbc:TaxInclusiveAmount currencyID="EUR">226.10</cbc:TaxInclusiveAmount>
+		<cbc:AllowanceTotalAmount currencyID="EUR">10.00</cbc:AllowanceTotalAmount>
+		<cbc:PayableAmount currencyID="EUR">226.10</cbc:PayableAmount>
+	</cac:LegalMonetaryTotal>
+	<cac:InvoiceLine>
+		<cbc:ID>1</cbc:ID>
+		<cbc:InvoicedQuantity unitCode="HUR">2</cbc:InvoicedQuantity>
+		<cbc:LineExtensionAmount currencyID="EUR">150.00</cbc:LineExtensionAmount>
+		<cac:AllowanceCharge>
+			<cbc:ChargeIndicator>false</cbc:ChargeIndicator>
+			<cbc:AllowanceChargeReason>Rabatt</cbc:AllowanceChargeReason>
+			<cbc:Amount currencyID="EUR">10.00</cbc:Amount>
+		</cac:AllowanceCharge>
+		<cac:Item>
+			<cbc:Description>Beratung vor Ort</cbc:Description>
+			<cbc:Name>Beratung</cbc:Name>
+			<cac:SellersItemIdentification><cbc:ID>B-1</cbc:ID></cac:SellersItemIdentification>
+			<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>
+		</cac:Item>
+		<cac:Price><cbc:PriceAmount currencyID="EUR">80.00</cbc:PriceAmount></cac:Price>
+	</cac:InvoiceLine>
+	<cac:InvoiceLine>
+		<cbc:ID>2</cbc:ID>
+		<cbc:Note>Lieferung per Post</cbc:Note>
+		<cbc:InvoicedQuantity unitCode="C62">5</cbc:InvoicedQuantity>
+		<cbc:LineExtensionAmount currencyID="EUR">50.00</cbc:LineExtensionAmount>
+		<cac:OrderLineReference><cbc:LineID>3</cbc:LineID></cac:OrderLineReference>
+		<cac:Item>
+			<cbc:Name>Handbuch</cbc:Name>
+			<cac:BuyersItemIdentification><cbc:ID>KH-7</cbc:ID></cac:BuyersItemIdentification>
+			<cac:SellersItemIdentification><cbc:ID>H-7</cbc:ID></cac:SellersItemIdentification>
+			<cac:StandardItemIdentification><cbc:ID schemeID="0160">4012345678901</cbc:ID></cac:StandardItemIdentification>
+			<cac:OriginCountry><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:OriginCountry>
+			<cac:CommodityClassification><cbc:ItemClassificationCode listID="STI">22110000</cbc:ItemClassificationCode></cac:CommodityClassification>
+			<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>
+			<cac:AdditionalItemProperty><cbc:Name>Einband</cbc:Name><cbc:Value>fest</cbc:Value></cac:AdditionalItemProperty>
+		</cac:Item>
+		<cac:Price><cbc:PriceAmount currencyID="EUR">10.00</cbc:PriceAmount></cac:Price>
+	</cac:InvoiceLine>
+</Invoice>

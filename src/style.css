@@ -116,6 +116,37 @@ main {
 	max-width: 46rem;
 }
 
+/* Below the tool: what the viewer does, for a visitor who wants to know before trying */
+
+.about {
+	max-width: 46rem;
+	margin-top: 3rem;
+	border-top: 1px solid var(--border);
+}
+
+.about h2 {
+	margin: 1.75rem 0 0.5rem;
+	font-size: 1.15rem;
+}
+
+.about h3 {
+	margin: 1rem 0 0.2rem;
+	font-size: 1rem;
+}
+
+.about p,
+.about ul {
+	margin: 0 0 0.75rem;
+}
+
+.about ul {
+	padding-left: 1.25rem;
+}
+
+.about li {
+	margin-bottom: 0.3rem;
+}
+
 /* A page of plain text: legal notice, privacy notice */
 
 .text-page {
@@ -216,6 +247,18 @@ summary:focus-visible {
 
 .drop-privacy {
 	margin: 1rem 0 0;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+/* the sample invoices, for a visitor without a file at hand */
+.drop-samples {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 1.25rem 0 0;
 	color: var(--muted);
 	font-size: 0.9rem;
 }
@@ -919,6 +962,7 @@ summary:focus-visible {
 	.button,
 	.doc-tools,
 	.intro,
+	.about,
 	.entries,
 	.summary,
 	.file-name {

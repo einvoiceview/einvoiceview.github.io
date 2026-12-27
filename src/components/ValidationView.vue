@@ -67,6 +67,7 @@ onMounted(async () => {
 				<p v-if="report.levels" class="check-scope check-levels">
 					{{ t.checkLevels(report.levels.product, report.levels.release, report.levels.scenario) }}
 				</p>
+				<p class="check-scope check-disclaimer">{{ t.checkDisclaimer }}</p>
 			</div>
 
 			<section v-if="report.schema && schemaFindings.length > 0" class="finding finding-fatal">

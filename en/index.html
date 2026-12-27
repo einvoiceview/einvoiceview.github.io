@@ -5,8 +5,8 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<meta name="referrer" content="no-referrer">
 		<meta name="color-scheme" content="light dark">
-		<title>E-invoice viewer for XRechnung and ZUGFeRD</title>
-		<meta name="description" content="Open an XRechnung, ZUGFeRD or Factur-X invoice in the browser and look at the data it holds. Free, no sign-up. The file is not uploaded.">
+		<title>Open, read and check XRechnung and ZUGFeRD | einvoiceview</title>
+		<meta name="description" content="Open an XRechnung, ZUGFeRD or Factur-X invoice in the browser, read it as a document and check it against the rules of EN 16931 and XRechnung. Free, no sign-up, no upload.">
 		<link rel="icon" href="/favicon.ico" sizes="32x32">
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -24,18 +24,63 @@
 		</header>
 		<main>
 			<section class="intro">
-				<h1>E-invoice viewer</h1>
+				<h1>Open, read and check e-invoices</h1>
 				<p>
 					Open an XRechnung, a ZUGFeRD or Factur-X invoice, an order or another XML business
 					document. The viewer shows the content as a readable document, lists every file embedded
 					in a PDF and checks invoices against the rules of EN 16931 and XRechnung.
 				</p>
-				<p>No file at hand? Public sample files are listed under <a href="./test-data/">Test data</a>.</p>
+				<p>No file at hand? The field below has three samples, and more files are listed under <a href="./test-data/">Test data</a>.</p>
 			</section>
 			<div id="app"></div>
 			<noscript>
 				<p class="notice">The viewer needs JavaScript, because it reads the file right in your browser.</p>
 			</noscript>
+			<section class="about">
+				<h2>What the viewer shows</h2>
+				<ul>
+					<li>The invoice as a document to read: seller and buyer, lines, totals, VAT, payment details and attachments. The document can be printed.</li>
+					<li>For a PDF every embedded file, whatever it is called. Each can be saved on its own, for example the XML file of a ZUGFeRD invoice.</li>
+					<li>Any XML file as an outline of labelled values that folds, and as formatted XML.</li>
+					<li>On request the field numbers of EN 16931 beside each value.</li>
+				</ul>
+
+				<h2>Which files it reads</h2>
+				<ul>
+					<li>XRechnung, in UBL or in CII.</li>
+					<li>ZUGFeRD 1 and 2 and Factur-X, as a PDF or as XML, in every profile.</li>
+					<li>Other invoices and credit notes under EN 16931, Peppol BIS Billing among them.</li>
+					<li>Order, order change, order response, order agreement, order cancellation, despatch advice and catalogue under Peppol BIS, and Order-X.</li>
+				</ul>
+				<p>The viewer tells what a document is from its content, not from the file name.</p>
+
+				<h2>What the check covers</h2>
+				<p>Invoices and credit notes under EN 16931 have a tab named "Check". It checks in this order:</p>
+				<ul>
+					<li>the XML schema of the syntax, UBL 2.1 or CII D16B,</li>
+					<li>all published rules of EN 16931,</li>
+					<li>for an XRechnung 3.0 also all rules of XRechnung. Errors, warnings and notes are graded there as in the KoSIT validator.</li>
+				</ul>
+				<p>
+					Every finding names the number of the rule, its wording and the place in the document. Not
+					checked are ZUGFeRD 1, the ZUGFeRD profiles MINIMUM, BASIC WL and EXTENDED, and the rules of
+					Peppol itself. The result is an aid without warranty and replaces no tax or legal advice.
+				</p>
+
+				<h2>Frequent questions</h2>
+				<div class="faq">
+					<h3>Is my invoice uploaded?</h3>
+					<p>No. The file is read in your browser only. The page is set up so that the browser allows it no connection to the outside. It sets no cookies and counts no visits.</p>
+					<h3>How do I open an XRechnung?</h3>
+					<p>An XRechnung is an XML file without a layout. Drag the file onto this page or pick it with "Choose a file". The viewer shows it as a document to read, with lines, totals and payment details.</p>
+					<h3>How do I get the XML file out of a ZUGFeRD invoice?</h3>
+					<p>Open the PDF here. The viewer lists every embedded file, each with a "Download" button.</p>
+					<h3>Is the result of the check binding?</h3>
+					<p>No. The viewer evaluates the published rules and grades findings in an XRechnung as the KoSIT validator does. It is not that validator, and the result comes without warranty.</p>
+					<h3>What does the viewer cost?</h3>
+					<p>Nothing. It is free software under the GPL, and its source code is public. There is no sign-up.</p>
+				</div>
+			</section>
 		</main>
 		<footer class="site-footer">
 			<a href="./test-data/">Test data</a>

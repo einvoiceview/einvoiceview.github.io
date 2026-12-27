@@ -5,8 +5,8 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<meta name="referrer" content="no-referrer">
 		<meta name="color-scheme" content="light dark">
-		<title>E-Rechnung Viewer für XRechnung und ZUGFeRD</title>
-		<meta name="description" content="XRechnung, ZUGFeRD oder Factur-X im Browser öffnen und die enthaltenen Daten ansehen. Kostenlos und ohne Anmeldung. Die Datei wird nicht hochgeladen.">
+		<title>XRechnung und ZUGFeRD öffnen, lesen und prüfen | einvoiceview</title>
+		<meta name="description" content="XRechnung, ZUGFeRD oder Factur-X im Browser öffnen, als Beleg lesen und gegen die Regeln von EN 16931 und XRechnung prüfen. Kostenlos, ohne Anmeldung, ohne Upload.">
 		<link rel="icon" href="/favicon.ico" sizes="32x32">
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -24,19 +24,65 @@
 		</header>
 		<main>
 			<section class="intro">
-				<h1>E-Rechnung Viewer</h1>
+				<h1>E-Rechnung öffnen, lesen und prüfen</h1>
 				<p>
 					Öffnen Sie eine XRechnung, eine ZUGFeRD- oder Factur-X-Rechnung, eine Bestellung oder ein
 					anderes XML-Geschäftsdokument. Der Viewer zeigt den Inhalt als lesbaren Beleg, listet alle
 					in einem PDF eingebetteten Dateien auf und prüft Rechnungen gegen die Regeln von EN 16931
 					und XRechnung.
 				</p>
-				<p>Keine Datei zur Hand? Öffentliche Beispieldateien stehen unter <a href="./testdaten/">Testdaten</a>.</p>
+				<p>Keine Datei zur Hand? Im Feld unten stehen drei Beispiele, weitere Dateien unter <a href="./testdaten/">Testdaten</a>.</p>
 			</section>
 			<div id="app"></div>
 			<noscript>
 				<p class="notice">Der Viewer braucht JavaScript, weil er die Datei direkt in Ihrem Browser liest.</p>
 			</noscript>
+			<section class="about">
+				<h2>Was der Viewer zeigt</h2>
+				<ul>
+					<li>Die Rechnung als lesbaren Beleg: Verkäufer und Käufer, Positionen, Summen, Umsatzsteuer, Zahlungsangaben und Anhänge. Der Beleg lässt sich drucken.</li>
+					<li>Bei einem PDF alle eingebetteten Dateien, wie auch immer sie heißen. Jede lässt sich einzeln speichern, zum Beispiel die XML-Datei aus einer ZUGFeRD-Rechnung.</li>
+					<li>Jede XML-Datei als aufklappbare Gliederung mit beschrifteten Werten und als formatiertes XML.</li>
+					<li>Auf Wunsch die Feldnummern der EN 16931 neben jedem Wert.</li>
+				</ul>
+
+				<h2>Welche Dateien er liest</h2>
+				<ul>
+					<li>XRechnung, als UBL oder als CII.</li>
+					<li>ZUGFeRD 1 und 2 sowie Factur-X, als PDF oder als XML, in allen Profilen.</li>
+					<li>Andere Rechnungen und Gutschriften nach EN 16931, darunter Peppol BIS Billing.</li>
+					<li>Bestellung, Bestelländerung, Bestellantwort, Bestellvereinbarung, Bestellstornierung, Lieferavis und Katalog nach Peppol BIS, außerdem Order-X.</li>
+				</ul>
+				<p>Was ein Dokument ist, erkennt der Viewer an seinem Inhalt und nicht am Dateinamen.</p>
+
+				<h2>Was die Prüfung umfasst</h2>
+				<p>Für Rechnungen und Gutschriften nach EN 16931 gibt es den Reiter „Prüfung“. Er prüft in dieser Reihenfolge:</p>
+				<ul>
+					<li>das XML-Schema der Syntax, UBL 2.1 oder CII D16B,</li>
+					<li>alle veröffentlichten Regeln der EN 16931,</li>
+					<li>bei einer XRechnung 3.0 zusätzlich alle Regeln der XRechnung. Fehler, Warnungen und Hinweise sind dort so eingestuft wie im Validator der KoSIT.</li>
+				</ul>
+				<p>
+					Jeder Verstoß steht mit der Nummer der Regel, ihrem Wortlaut und der Stelle im Dokument da. Nicht
+					geprüft werden ZUGFeRD 1, die ZUGFeRD-Profile MINIMUM, BASIC WL und EXTENDED und die eigenen
+					Regeln von Peppol. Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder
+					rechtliche Beratung.
+				</p>
+
+				<h2>Häufige Fragen</h2>
+				<div class="faq">
+					<h3>Wird meine Rechnung hochgeladen?</h3>
+					<p>Nein. Die Datei wird nur in Ihrem Browser gelesen. Die Seite ist so eingestellt, dass der Browser ihr keine Verbindung nach außen erlaubt. Sie setzt keine Cookies und zählt keine Besuche.</p>
+					<h3>Wie öffne ich eine XRechnung?</h3>
+					<p>Eine XRechnung ist eine XML-Datei ohne Layout. Ziehen Sie die Datei auf diese Seite oder wählen Sie sie über „Datei auswählen“ aus. Der Viewer zeigt sie als lesbaren Beleg mit Positionen, Summen und Zahlungsangaben.</p>
+					<h3>Wie komme ich an die XML-Datei in einer ZUGFeRD-Rechnung?</h3>
+					<p>Öffnen Sie das PDF hier. Der Viewer listet alle eingebetteten Dateien auf, und bei jeder steht „Herunterladen“.</p>
+					<h3>Ist das Ergebnis der Prüfung verbindlich?</h3>
+					<p>Nein. Der Viewer wertet die veröffentlichten Regeln aus und stuft Verstöße bei einer XRechnung so ein wie der Validator der KoSIT. Er ist aber nicht dieser Validator, und das Ergebnis ist ohne Gewähr.</p>
+					<h3>Was kostet der Viewer?</h3>
+					<p>Nichts. Er ist freie Software unter der GPL, der Quelltext ist öffentlich. Eine Anmeldung gibt es nicht.</p>
+				</div>
+			</section>
 		</main>
 		<footer class="site-footer">
 			<a href="./testdaten/">Testdaten</a>

@@ -26,7 +26,7 @@ function xmlFile(name: string, content: string) {
 test('an XML invoice is recognized and shown as outline and as XML', async ({ page }) => {
 	const problems = watchProblems(page)
 	await page.goto('./')
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung Viewer')
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung öffnen, lesen und prüfen')
 
 	const invoice = ciiInvoice('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')
 	await page.locator('input[type=file]').setInputFiles(xmlFile('rechnung.xml', invoice))
@@ -217,6 +217,104 @@ test('in an XRechnung a broken rule is as serious as the KoSIT validator makes i
 	expect(problems).toEqual([])
 })
 
+test('a visitor without a file can load three samples, and each is what its button says', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	const samples = page.locator('.drop-samples')
+	await expect(samples.getByRole('button')).toHaveText(['XRechnung', 'ZUGFeRD (PDF)', 'Rechnung mit Fehlern'])
+
+	// the XRechnung: shown as a document, and the check finds nothing
+	await samples.getByRole('button', { name: 'XRechnung' }).click()
+	await expect(page.locator('.file-name')).toHaveText('beispiel-xrechnung.xml')
+	await expect(page.locator('.doc-type')).toHaveText('Rechnung')
+	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(page.locator('.check-summary')).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
+	// the result says what it is worth
+	await expect(page.locator('.check-disclaimer')).toHaveText(
+		'Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder rechtliche Beratung.',
+	)
+
+	// the ZUGFeRD sample is a PDF: its embedded file is listed and shown as the invoice
+	await page.reload()
+	await page.locator('.drop-samples').getByRole('button', { name: 'ZUGFeRD (PDF)' }).click()
+	await expect(page.locator('.file-name')).toHaveText('beispiel-zugferd.pdf')
+	await expect(page.locator('.entries')).toContainText('factur-x.xml')
+	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(page.locator('.check-summary')).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
+
+	// the one with faults opens with its check: two errors and a warning, the three that were put in
+	await page.reload()
+	await page.locator('.drop-samples').getByRole('button', { name: 'Rechnung mit Fehlern' }).click()
+	await expect(page.locator('.file-name')).toHaveText('beispiel-mit-fehlern.xml')
+	await expect(page.getByRole('tab', { name: 'Prüfung' })).toHaveAttribute('aria-selected', 'true')
+	await expect(page.locator('.check-summary')).toContainText('2 Fehler, 1 Warnung', { timeout: 30_000 })
+	await expect(page.locator('.finding-id')).toHaveText(['BR-CO-16', 'BR-DE-15', 'BR-CL-23'])
+
+	// the English page offers the same under English names
+	await page.goto('./en/')
+	await expect(page.locator('.drop-samples').getByRole('button')).toHaveText(['XRechnung', 'ZUGFeRD (PDF)', 'Invoice with errors'])
+	await page.locator('.drop-samples').getByRole('button', { name: 'Invoice with errors' }).click()
+	await expect(page.locator('.file-name')).toHaveText('sample-with-errors.xml')
+	await expect(page.locator('.check-summary')).toContainText('2 errors, 1 warning', { timeout: 30_000 })
+	expect(problems).toEqual([])
+})
+
+test('the document can be printed with a button', async ({ page }) => {
+	await page.addInitScript(() => {
+		const counter = window as unknown as { printed: number }
+		counter.printed = 0
+		window.print = () => {
+			counter.printed++
+		}
+	})
+	await page.goto('./')
+	await page.locator('.drop-samples').getByRole('button', { name: 'XRechnung' }).click()
+	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
+	await page.getByRole('button', { name: 'Drucken' }).click()
+	expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1)
+
+	// on paper: the document, and nothing of the page around it
+	await page.emulateMedia({ media: 'print' })
+	await expect(page.locator('.doc')).toBeVisible()
+	for (const selector of ['.drop', '.tabs', '.toolbar', '.intro', '.about', '.site-header nav']) {
+		await expect(page.locator(selector).first()).toBeHidden()
+	}
+	// the button belongs to the document: the other views have none
+	await page.emulateMedia({ media: 'screen' })
+	await page.getByRole('tab', { name: 'XML' }).click()
+	await expect(page.getByRole('button', { name: 'Drucken' })).toHaveCount(0)
+})
+
+test('the start page says what the viewer does, and says it to search engines in their form too', async ({ page, baseURL }) => {
+	const problems = watchProblems(page)
+	const site = (baseURL ?? '').replace(/\/+$/, '')
+	for (const [address, title, headings] of [
+		['./', 'XRechnung und ZUGFeRD öffnen, lesen und prüfen | einvoiceview', ['Was der Viewer zeigt', 'Welche Dateien er liest', 'Was die Prüfung umfasst', 'Häufige Fragen']],
+		['./en/', 'Open, read and check XRechnung and ZUGFeRD | einvoiceview', ['What the viewer shows', 'Which files it reads', 'What the check covers', 'Frequent questions']],
+	] as const) {
+		await page.goto(address)
+		expect(await page.title()).toBe(title)
+		await expect(page.locator('.about h2')).toHaveText([...headings])
+
+		// the structured data: the viewer as a web application, and the questions as they stand on the page
+		const data = (await page.locator('script[type="application/ld+json"]').allTextContents()).map((text) => JSON.parse(text))
+		expect(data.map((item) => item['@type'])).toEqual(['WebApplication', 'FAQPage'])
+		expect(data[0]).toMatchObject({ name: 'einvoiceview', url: `${site}/${address.slice(2)}`, offers: { price: '0' } })
+		expect(data[0].description).toBe(await page.locator('meta[name="description"]').getAttribute('content'))
+		const questions = await page.locator('.faq h3').allTextContents()
+		const answers = await page.locator('.faq p').allTextContents()
+		expect(questions).toHaveLength(5)
+		expect(data[1].mainEntity.map((entry: { name: string }) => entry.name)).toEqual(questions)
+		expect(data[1].mainEntity.map((entry: { acceptedAnswer: { text: string } }) => entry.acceptedAnswer.text)).toEqual(answers)
+	}
+	// the pages of plain text carry none
+	await page.goto('./impressum/')
+	await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0)
+	expect(problems).toEqual([])
+})
+
 test('a file that is neither PDF nor XML is refused with a message', async ({ page }) => {
 	await page.goto('./')
 	await page
@@ -228,11 +326,11 @@ test('a file that is neither PDF nor XML is refused with a message', async ({ pa
 test('the English page speaks English', async ({ page }) => {
 	const problems = watchProblems(page)
 	await page.goto('./en/')
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-invoice viewer')
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Open, read and check e-invoices')
 	await page.locator('input[type=file]').setInputFiles(xmlFile('order.xml', ublOrder()))
 	await expect(page.locator('.summary-kind')).toHaveText('Order')
 	await page.getByRole('link', { name: 'Deutsch' }).click()
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung Viewer')
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung öffnen, lesen und prüfen')
 	expect(problems).toEqual([])
 })
 
@@ -259,7 +357,7 @@ test('legal notice and privacy notice are reachable from every page, in both lan
 	await page.getByRole('link', { name: 'Legal notice' }).click()
 	await expect(page.locator('main')).toContainText('the managing directors Steffen Braune and Alexander Gräf')
 	await page.getByRole('link', { name: 'einvoiceview' }).click()
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-invoice viewer')
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Open, read and check e-invoices')
 	expect(problems).toEqual([])
 })
 
@@ -293,7 +391,7 @@ test('the sources of test data are listed in both languages and reachable from t
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Test data')
 	expect(await page.locator('main h3 a').evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href))).toEqual(addresses)
 	await page.locator('main').getByRole('link', { name: 'viewer' }).click()
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-invoice viewer')
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Open, read and check e-invoices')
 
 	// the footer of every page leads there
 	for (const [address, name] of [['./impressum/', 'Testdaten'], ['./en/privacy/', 'Test data'], ['./en/', 'Test data']] as const) {
@@ -395,5 +493,5 @@ test('the page cannot open connections, and the service worker adds the policy a
 	const policy = response?.headers()['content-security-policy'] ?? ''
 	expect(policy).toContain("default-src 'none'")
 	expect(policy).toContain("frame-ancestors 'none'")
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung Viewer')
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('E-Rechnung öffnen, lesen und prüfen')
 })
