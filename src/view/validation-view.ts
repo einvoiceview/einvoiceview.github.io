@@ -9,6 +9,8 @@ import type { Finding, Severity } from '../core/validation/index.ts'
 export interface FindingGroup {
 	id: string
 	severity: Severity
+	/** The level the rule file gives the rule, where the finding is shown with another one. */
+	publishedSeverity?: Severity
 	message: string
 	ruleSet: string
 	locations: string[]

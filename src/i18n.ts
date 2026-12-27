@@ -43,6 +43,8 @@ export interface Messages {
 	checkLine(line: number): string
 	checkMorePlaces(count: number): string
 	checkUnevaluated: string
+	checkLevels(product: string, release: string, scenario: string): string
+	checkPublishedAs(severity: string): string
 	severity: Record<Severity, string>
 	expandAll: string
 	collapseAll: string
@@ -103,6 +105,15 @@ const de: Messages = {
 	checkMorePlaces: (count) => 'und ' + count + (count === 1 ? ' weitere Stelle' : ' weitere Stellen'),
 	checkUnevaluated:
 		'Diese Regeln ließen sich nicht auswerten. Das geschieht meist, wenn das Dokument nicht dem XML-Schema entspricht.',
+	checkLevels: (product, release, scenario) =>
+		'Fehler, Warnungen und Hinweise sind so eingestuft wie im Validator der KoSIT: Konfiguration ' +
+		product +
+		' vom ' +
+		release.split('-').reverse().join('.') +
+		', Szenario „' +
+		scenario +
+		'“.',
+	checkPublishedAs: (severity) => 'laut Regeldatei: ' + severity,
 	severity: { fatal: 'Fehler', warning: 'Warnung', information: 'Hinweis' },
 	expandAll: 'Alles aufklappen',
 	collapseAll: 'Alles zuklappen',
@@ -183,6 +194,15 @@ const en: Messages = {
 	checkMorePlaces: (count) => 'and ' + count + (count === 1 ? ' more place' : ' more places'),
 	checkUnevaluated:
 		'These rules could not be evaluated. That mostly happens when the document is not valid against the XML schema.',
+	checkLevels: (product, release, scenario) =>
+		'Errors, warnings and notes are graded as in the KoSIT validator: configuration ' +
+		product +
+		' of ' +
+		release +
+		', scenario "' +
+		scenario +
+		'".',
+	checkPublishedAs: (severity) => 'in the rule file: ' + severity,
 	severity: { fatal: 'Error', warning: 'Warning', information: 'Note' },
 	expandAll: 'Expand all',
 	collapseAll: 'Collapse all',

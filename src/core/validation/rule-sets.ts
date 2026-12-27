@@ -58,6 +58,20 @@ export function applicableRuleSets(detection: Detection): RuleSetId[] {
 }
 
 /**
+ * The configuration of the KoSIT validator, which says how serious a broken rule is in an
+ * XRechnung (levels.ts). The file is in /rules/kosit-validator-configuration.
+ */
+export const LEVEL_CONFIGURATION = { product: 'XRechnung 3.0.2', release: '2026-08-31' }
+
+/**
+ * Whether the levels of that configuration are to be looked up for a document. Its scenarios
+ * that set levels are all for XRechnung 3.0, the documents the XRechnung rules apply to.
+ */
+export function hasConfiguredLevels(detection: Detection): boolean {
+	return applicableRuleSets(detection).some((id) => id === 'xrechnung-ubl' || id === 'xrechnung-cii')
+}
+
+/**
  * The XML schema a document is checked against before the rules. It goes with the rules: the
  * schema files in /rules/schemas are the ones EN 16931 builds on, so a document outside the
  * standard (a ZUGFeRD profile with its own schema) is not measured against them.

@@ -14,6 +14,11 @@ export interface Finding {
 	/** The identifier of the rule, such as "BR-02". */
 	id: string
 	severity: Severity
+	/**
+	 * The severity the rule file gives the rule, where the validator configuration for the kind
+	 * of document sets another one (levels.ts). Absent where the two are the same.
+	 */
+	publishedSeverity?: Severity
 	/** The rule's own text. */
 	message: string
 	/** Where in the document the rule failed, as a path of element names. */

@@ -26,6 +26,25 @@ functions taken over from Peppol BIS Billing.
 - Version: 2.6.0, for XRechnung 3.0.2
 - License: Apache License 2.0, see [xrechnung/LICENSE](xrechnung/LICENSE)
 
+## kosit-validator-configuration
+
+The scenario file of the configuration that the KoSIT publishes for its validator, for XRechnung.
+It sorts a document into a scenario by its specification identifier (XRechnung in UBL or CII, the
+extension, an invoice under the Clean Vehicles Directive, plain EN 16931) and gives single rules
+another level there than their rule file does: an error becomes a warning or a note, a warning
+becomes an error. The viewer shows the findings of an XRechnung with these levels and names the
+level of the rule file beside them (`src/core/validation/levels.ts`).
+
+- Source: <https://github.com/itplr-kosit/validator-configuration-xrechnung>, release `v2026-08-31`,
+  file `scenarios.xml` from the archive `xrechnung-3.0.2-validator-configuration-2026-08-31.zip`
+- Version: Validator Configuration XRechnung 3.0.2
+- License: Apache License 2.0, see [kosit-validator-configuration/LICENSE](kosit-validator-configuration/LICENSE)
+  and [kosit-validator-configuration/NOTICE](kosit-validator-configuration/NOTICE)
+
+The file names the rule files it was built for: EN 16931 in version 1.3.16 and the XRechnung rules
+in version 2.6.0. The EN 16931 rules here are newer (1.3.17.1). The levels go by the identifiers of
+the rules, which the newer version keeps.
+
 ## schemas
 
 The XML schemas an invoice is checked against before the rules. Both sets are taken from the
@@ -45,6 +64,6 @@ files.
 ## Updating
 
 Replace the files with the new release, change the versions in this file and in
-`src/core/validation/rule-sets.ts`, then run `npm run check` and `npm run reference` (see the main
-README). A rule update can bring an expression or a helper function that the evaluator does not
+`src/core/validation/rule-sets.ts` (rule sets, and `LEVEL_CONFIGURATION` for the validator
+configuration), then run `npm run check` and `npm run reference` (see the main README). A rule update can bring an expression or a helper function that the evaluator does not
 handle yet; the reference run is what shows it.

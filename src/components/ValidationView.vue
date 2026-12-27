@@ -64,6 +64,9 @@ onMounted(async () => {
 						<template v-if="index > 0">; </template>{{ t.checkRuleSet(set.title, set.version, set.checks) }}
 					</template>.
 				</p>
+				<p v-if="report.levels" class="check-scope check-levels">
+					{{ t.checkLevels(report.levels.product, report.levels.release, report.levels.scenario) }}
+				</p>
 			</div>
 
 			<section v-if="report.schema && schemaFindings.length > 0" class="finding finding-fatal">
@@ -85,6 +88,9 @@ onMounted(async () => {
 					<p class="finding-head">
 						<span class="finding-severity">{{ t.severity[group.severity] }}</span>
 						<span class="finding-id">{{ group.id }}</span>
+						<span v-if="group.publishedSeverity" class="finding-published">
+							{{ t.checkPublishedAs(t.severity[group.publishedSeverity]) }}
+						</span>
 					</p>
 					<p class="finding-message">{{ group.message }}</p>
 					<ul class="finding-places">

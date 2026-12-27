@@ -7,12 +7,13 @@ import { createDomFacade, inBucket } from '../src/core/validation/dom-facade.ts'
 import { engine } from '../src/core/validation/engine.ts'
 import { describeLocation, validate } from '../src/core/validation/evaluate.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
+import { readConfiguration, scenarioOf } from '../src/core/validation/levels.ts'
 import { exactly, exactSum, repairNumbers } from '../src/core/validation/repairs.ts'
 import { applicableRuleSets, applicableSchema } from '../src/core/validation/rule-sets.ts'
 import { compileRules, contextToSelections, prepare } from '../src/core/validation/schematron.ts'
 import { parseXml } from '../src/core/xml.ts'
 import { groupFindings, summarize } from '../src/view/validation-view.ts'
-import { loadRulesFromDisk, loadSchemaFromDisk } from '../tools/node-rules.ts'
+import { loadLevelsFromDisk, loadRulesFromDisk, sourcesFromDisk } from '../tools/node-rules.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from './helpers/invoices.ts'
 import { ciiInvoice, ublOrder } from './helpers/samples.ts'
 
@@ -485,7 +486,7 @@ describe('applicableRuleSets', () => {
 describe('the published rules', { timeout: 120_000 }, () => {
 	const run = async (text: string) => {
 		const document = parse(text)
-		return validateDocument(document, detect(document), new TextEncoder().encode(text), loadRulesFromDisk, loadSchemaFromDisk)
+		return validateDocument(document, detect(document), new TextEncoder().encode(text), sourcesFromDisk)
 	}
 	const ids = (report: Awaited<ReturnType<typeof run>>) => report.findings.map((finding) => finding.id).sort()
 
@@ -536,7 +537,102 @@ describe('the published rules', { timeout: 120_000 }, () => {
 
 	it('give no report for a document they do not apply to', async () => {
 		const report = await run(ublOrder())
-		expect(report).toEqual({ schema: null, ruleSets: [], findings: [], unevaluated: [] })
+		expect(report).toEqual({ schema: null, ruleSets: [], findings: [], unevaluated: [], levels: null })
+	})
+})
+
+// These read the validator configuration in /rules/kosit-validator-configuration and run the
+// published rules. The configuration says how serious a broken rule is in an XRechnung.
+describe('the levels of the validator configuration', { timeout: 120_000 }, () => {
+	const XRECHNUNG = 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0'
+	const run = async (text: string) => {
+		const document = parse(text)
+		return validateDocument(document, detect(document), new TextEncoder().encode(text), sourcesFromDisk)
+	}
+	const levelsOf = (report: Awaited<ReturnType<typeof run>>, id: string) =>
+		[...new Set(report.findings.filter((finding) => finding.id === id).map((finding) => `${finding.severity} (${finding.publishedSeverity ?? 'same'})`))]
+
+	// the invented invoice with its two findings put right, and with a unit code no code list has
+	const clean = pairedUblInvoice
+		.replace('mimeCode="text/plain" filename="nachweis.txt"', 'mimeCode="text/csv" filename="nachweis.csv"')
+		.replace('<cbc:ID>R-2026-0815</cbc:ID>', '<cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID><cbc:ID>R-2026-0815</cbc:ID>')
+	const strangeUnit = clean.replaceAll('unitCode="C62"', 'unitCode="QQQ"')
+
+	it('reads the scenarios, the expression each is recognized by and the levels each sets', async () => {
+		const { name, scenarios } = readConfiguration(await loadLevelsFromDisk())
+		expect(name).toBe('Validator Configuration XRechnung 3.0.2')
+		expect(scenarios.map((scenario) => scenario.name)).toEqual([
+			'EN16931 XRechnung (UBL Invoice)',
+			'EN16931 XRechnung Extension (UBL Invoice)',
+			'EN16931 XRechnung CVD (UBL Invoice)',
+			'EN16931 XRechnung (UBL CreditNote)',
+			'EN16931 XRechnung CVD (UBL CreditNote)',
+			'EN16931 XRechnung (CII)',
+			'EN16931 XRechnung Extension (CII)',
+			'EN16931 XRechnung CVD (CII)',
+			'EN16931 (UBL Invoice)',
+			'EN16931 (UBL CreditNote)',
+			'EN16931 (CII)',
+		])
+		const levels = (scenario: string) => Object.fromEntries(scenarios.find((entry) => entry.name === scenario)!.levels)
+		expect(levels('EN16931 XRechnung (UBL Invoice)')).toEqual({ 'BR-CL-23': 'warning', 'BR-CL-21': 'warning', 'UBL-CR-646': 'fatal' })
+		expect(levels('EN16931 XRechnung Extension (UBL Invoice)')).toMatchObject({ 'BR-CL-10': 'information', 'BR-CO-16': 'information', 'UBL-CR-646': 'information' })
+		expect(levels('EN16931 XRechnung CVD (CII)')).toMatchObject({ 'BR-CL-13': 'information', 'CII-SR-465': 'fatal', 'CII-SR-475': 'information' })
+		expect(levels('EN16931 (CII)')).toEqual({})
+		expect(scenarios[0]).toMatchObject({
+			match: `exists(/invoice:Invoice/cbc:CustomizationID[ . = '${XRECHNUNG}'])`,
+			namespaces: { invoice: 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2' },
+		})
+	})
+
+	it('sorts a document into the scenario whose expression is true for it', async () => {
+		const configuration = readConfiguration(await loadLevelsFromDisk())
+		const scenario = (text: string) => scenarioOf(configuration, parse(text))?.name ?? null
+		expect(scenario(pairedUblInvoice)).toBe('EN16931 XRechnung (UBL Invoice)')
+		expect(scenario(pairedCiiInvoice)).toBe('EN16931 XRechnung (CII)')
+		expect(scenario(pairedUblInvoice.replace(XRECHNUNG, `${XRECHNUNG}#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0`))).toBe(
+			'EN16931 XRechnung Extension (UBL Invoice)',
+		)
+		expect(scenario(pairedCiiInvoice.replace(XRECHNUNG, `${XRECHNUNG}#compliant#urn:xeinkauf.de:kosit:xrechnung:cvd_0.9`))).toBe('EN16931 XRechnung CVD (CII)')
+		expect(scenario(pairedUblInvoice.replace(XRECHNUNG, 'urn:cen.eu:en16931:2017'))).toBe('EN16931 (UBL Invoice)')
+		expect(scenario(ciiInvoice('urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic'))).toBeNull()
+		expect(scenario(ublOrder())).toBeNull()
+	})
+
+	it('shows a unit code outside the code list as a warning in an XRechnung, and as the error the rule file makes it elsewhere', async () => {
+		const xrechnung = await run(strangeUnit)
+		expect(levelsOf(xrechnung, 'BR-CL-23')).toEqual(['warning (fatal)'])
+		expect(xrechnung.findings.filter((finding) => finding.id === 'BR-CL-23').length).toBeGreaterThan(0)
+		expect(xrechnung.levels).toEqual({
+			product: 'XRechnung 3.0.2',
+			release: '2026-08-31',
+			scenario: 'EN16931 XRechnung (UBL Invoice)',
+			changed: xrechnung.findings.filter((finding) => finding.id === 'BR-CL-23').length,
+		})
+		expect(summarize(xrechnung.findings)).toEqual({ fatal: 0, warning: 1, information: 0 })
+		expect(groupFindings(xrechnung.findings)[0]).toMatchObject({ id: 'BR-CL-23', severity: 'warning', publishedSeverity: 'fatal' })
+
+		// the same invoice as plain EN 16931: no levels are set for it
+		const plain = await run(strangeUnit.replace(XRECHNUNG, 'urn:cen.eu:en16931:2017'))
+		expect(levelsOf(plain, 'BR-CL-23')).toEqual(['fatal (same)'])
+		expect(plain.levels).toBeNull()
+	})
+
+	it('shows lines within lines as an error in an XRechnung, where the rule file has a warning', async () => {
+		const nested = clean.replace('</cac:InvoiceLine>', '<cac:SubInvoiceLine><cbc:ID>1.1</cbc:ID></cac:SubInvoiceLine></cac:InvoiceLine>')
+		expect(levelsOf(await run(nested), 'UBL-CR-646')).toEqual(['fatal (warning)'])
+		expect(levelsOf(await run(nested.replace(XRECHNUNG, 'urn:cen.eu:en16931:2017')), 'UBL-CR-646')).toEqual(['warning (same)'])
+		// in the extension they are allowed and only noted
+		const extension = await run(nested.replace(XRECHNUNG, `${XRECHNUNG}#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0`))
+		expect(levelsOf(extension, 'UBL-CR-646')).toEqual(['information (warning)'])
+		expect(extension.levels?.scenario).toBe('EN16931 XRechnung Extension (UBL Invoice)')
+	})
+
+	it('names the configuration for an XRechnung without findings too, and leaves a finding it sets no level for as it is', async () => {
+		const report = await run(pairedUblInvoice)
+		expect(report.levels).toMatchObject({ scenario: 'EN16931 XRechnung (UBL Invoice)', changed: 0 })
+		expect(levelsOf(report, 'BR-CL-24')).toEqual(['fatal (same)'])
+		expect((await run(clean)).levels).toMatchObject({ changed: 0 })
 	})
 })
 
@@ -544,7 +640,7 @@ describe('the published rules', { timeout: 120_000 }, () => {
 describe('the XML schema check', { timeout: 120_000 }, () => {
 	const run = async (text: string) => {
 		const document = parse(text)
-		const report = await validateDocument(document, detect(document), new TextEncoder().encode(text), loadRulesFromDisk, loadSchemaFromDisk)
+		const report = await validateDocument(document, detect(document), new TextEncoder().encode(text), sourcesFromDisk)
 		return report.schema
 	}
 

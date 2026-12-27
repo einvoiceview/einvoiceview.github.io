@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Alexander Graef
 
-// Reads the rule files in /rules from disk, for the unit tests and the reference tool. The page
-// gets them another way, as part of its own scripts (src/validation.ts).
+// Reads the rule files in /rules from disk, for the unit tests and the tools. The page gets them
+// another way, as part of its own scripts (src/validation.ts).
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { RuleLoader, RuleSetId, SchemaFiles, SchemaLoader } from '../src/core/validation/index.ts'
+import type { RuleSetId, SchemaFiles, Sources } from '../src/core/validation/index.ts'
 
 const file = (path: string): string => readFileSync(fileURLToPath(new URL(`../rules/${path}`, import.meta.url)), 'utf8')
 
@@ -23,7 +23,7 @@ const FILES: Record<RuleSetId, { main: string; includes: Record<string, string> 
 	},
 }
 
-export const loadRulesFromDisk: RuleLoader = async (id) => ({
+export const loadRulesFromDisk: Sources['rules'] = async (id) => ({
 	main: file(FILES[id].main),
 	includes: Object.fromEntries(Object.entries(FILES[id].includes).map(([href, path]) => [href, file(path)])),
 })
@@ -38,4 +38,9 @@ function schemaFiles(folder: string, prefix = ''): SchemaFiles {
 	return files
 }
 
-export const loadSchemaFromDisk: SchemaLoader = async (id) => schemaFiles(id)
+export const loadSchemaFromDisk: Sources['schema'] = async (id) => schemaFiles(id)
+
+export const loadLevelsFromDisk: Sources['levels'] = async () => file('kosit-validator-configuration/scenarios.xml')
+
+/** Everything the check needs, read from /rules. */
+export const sourcesFromDisk: Sources = { rules: loadRulesFromDisk, schema: loadSchemaFromDisk, levels: loadLevelsFromDisk }

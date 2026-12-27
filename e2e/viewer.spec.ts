@@ -188,6 +188,35 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	expect(problems).toEqual([])
 })
 
+test('in an XRechnung a broken rule is as serious as the KoSIT validator makes it', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	// a unit code that no code list has: an error to the rules of EN 16931, a warning in an XRechnung
+	const strangeUnit = pairedUblInvoice.replaceAll('unitCode="C62"', 'unitCode="QQQ"')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('einheit.xml', strangeUnit))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	const summary = page.locator('.check-summary')
+	await expect(summary).toContainText('2 Fehler, 1 Warnung', { timeout: 30_000 })
+	await expect(summary).toContainText(
+		'Fehler, Warnungen und Hinweise sind so eingestuft wie im Validator der KoSIT: Konfiguration XRechnung 3.0.2 vom 31.08.2026, Szenario „EN16931 XRechnung (UBL Invoice)“.',
+	)
+	const unit = page.locator('.finding', { hasText: 'BR-CL-23' })
+	await expect(unit.locator('.finding-severity')).toHaveText('Warnung')
+	await expect(unit.locator('.finding-published')).toHaveText('laut Regeldatei: Fehler')
+	// a finding the configuration says nothing about carries no such note
+	await expect(page.locator('.finding', { hasText: 'BR-CL-24' }).locator('.finding-published')).toHaveCount(0)
+
+	// the same invoice as plain EN 16931: the unit code is the error the rule file makes it, and no configuration is named
+	const plain = strangeUnit.replace('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0', 'urn:cen.eu:en16931:2017')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('einheit-en16931.xml', plain))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(summary).toContainText('EN 16931, Regeln 1.3.17.1', { timeout: 30_000 })
+	await expect(page.locator('.finding', { hasText: 'BR-CL-23' }).locator('.finding-severity')).toHaveText('Fehler')
+	await expect(page.locator('.check-levels')).toHaveCount(0)
+	await expect(page.locator('.finding-published')).toHaveCount(0)
+	expect(problems).toEqual([])
+})
+
 test('a file that is neither PDF nor XML is refused with a message', async ({ page }) => {
 	await page.goto('./')
 	await page

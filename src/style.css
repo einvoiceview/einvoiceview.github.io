@@ -866,6 +866,12 @@ summary:focus-visible {
 	color: var(--muted);
 }
 
+/* the level the rule file gives a rule, where the finding is shown with another */
+.finding-published {
+	font-size: 0.85rem;
+	color: var(--muted);
+}
+
 .finding-places {
 	margin-top: 0.3rem;
 	color: var(--muted);

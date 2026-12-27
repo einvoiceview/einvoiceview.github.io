@@ -19,7 +19,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { LoadError, loadFile, type LoadedEntry } from '../src/core/load.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
 import { installDomParser } from './node-dom.ts'
-import { loadRulesFromDisk, loadSchemaFromDisk } from './node-rules.ts'
+import { sourcesFromDisk } from './node-rules.ts'
 
 installDomParser()
 
@@ -114,7 +114,7 @@ async function checkInvoice(shown: string, entry: LoadedEntry): Promise<void> {
 	// which file it is stuck on.
 	process.stderr.write(`checking ${shown} (${entry.bytes.length} bytes) ... `)
 	const started = performance.now()
-	const report = await validateDocument(entry.xml.document, entry.detection, entry.bytes, loadRulesFromDisk, loadSchemaFromDisk)
+	const report = await validateDocument(entry.xml.document, entry.detection, entry.bytes, sourcesFromDisk)
 	process.stderr.write(`${((performance.now() - started) / 1000).toFixed(1)} s\n`)
 	if (report.schema === null) return
 	const schemaErrors = report.schema.findings.length

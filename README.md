@@ -32,7 +32,8 @@ What it does today:
 - checks an invoice against the XML schema of its syntax (UBL 2.1 or CII D16B) and then against
   the published rules of EN 16931 and, where the invoice claims it, of XRechnung 3.0. It lists
   what breaks the schema with the line, and the rules that are broken with the place in the
-  document
+  document. For an XRechnung it shows a broken rule as an error, a warning or a note the way the
+  validator of the KoSIT does, whose configuration sets these levels
 - shows any XML document as an outline of labelled values and as formatted XML
 
 The rule files and the schemas are in [rules](rules), unchanged, each under the license or notice
