@@ -59,7 +59,13 @@
 					Every invoice has a tab named "Check". There the viewer first recalculates the invoice itself,
 					to the cent: every line from quantity and price, the sums, the VAT of each rate and the totals.
 					It does so apart from the rules, because the rules of EN 16931 allow some amounts a difference of
-					just under one currency unit and do not look at the single line at all.
+					just under one currency unit and do not look at the single line at all. It recalculates orders
+					the same way.
+				</p>
+				<p>
+					For an invoice it also looks at what can be checked about a single detail on its own: the check
+					digits of IBAN and Leitweg-ID, the form of VAT identification numbers, and whether dates
+					contradict each other. Whether the account or the number exists it cannot check.
 				</p>
 				<p>Invoices and credit notes under EN 16931 it also checks, in this order, against</p>
 				<ul>

@@ -5,6 +5,7 @@
 // and the page's lang attribute says which texts to use.
 
 import type { Detection, DocumentKind, Syntax } from './core/detect.ts'
+import type { RemarkKind } from './core/invoice/plausibility.ts'
 import type { DifferenceKind, Scope } from './core/invoice/recalculate.ts'
 import type { LoadedEntry } from './core/load.ts'
 import type { Severity } from './core/validation/schematron.ts'
@@ -34,6 +35,19 @@ export interface Messages {
 	recalcCalculated: string
 	recalcDifference: string
 	recalcLineByLine: string
+	plausTitle: string
+	plausLead: string
+	plausClean(checked: number): string
+	plausRemarks(count: number, checked: number): string
+	/**
+	 * A remark in words. `value` and `other` are the two values it is about, already formatted; `whose`
+	 * names the party, the account or the line.
+	 */
+	plausKinds: Record<RemarkKind, { label(whose: string): string; text(value: string, other: string): string }>
+	plausRoles: Record<'seller' | 'buyer' | 'taxRepresentative' | 'paymentAccount' | 'debitedAccount', string>
+	plausLine(line: string): string
+	plausInvoicePeriod: string
+	northernIreland: string
 	loading: string
 	framed: string
 	errorUnsupported: string
@@ -123,6 +137,32 @@ const de: Messages = {
 	recalcCalculated: 'nachgerechnet',
 	recalcDifference: 'Abweichung',
 	recalcLineByLine: 'Der angegebene Betrag ergibt sich, wenn die Steuer je Position gerundet und dann addiert wird.',
+	plausTitle: 'Kennungen und Daten',
+	plausLead:
+		'Der Viewer sieht sich außerdem an, was sich an einer Angabe für sich prüfen lässt: die Prüfziffern von IBAN und Leitweg-ID, die Form der Umsatzsteuer-Identifikationsnummern und ob Daten einander widersprechen. Ob es das Konto, die Behörde oder den Steuerpflichtigen gibt, prüft er nicht.',
+	plausClean: (checked) => (checked === 1 ? 'Die geprüfte Angabe ist unauffällig.' : 'Alle ' + checked + ' geprüften Angaben sind unauffällig.'),
+	plausRemarks: (count, checked) => count + ' von ' + checked + (checked === 1 ? ' geprüften Angabe' : ' geprüften Angaben') + (count === 1 ? ' fällt auf.' : ' fallen auf.'),
+	plausKinds: {
+		ibanChecksum: { label: (whose) => 'IBAN: ' + whose, text: (value) => value + ': Die Prüfziffern passen nicht zum Rest der Nummer.' },
+		leitwegIdChecksum: { label: () => 'Leitweg-ID in der Käuferreferenz', text: (value) => value + ': Die Prüfziffern passen nicht zum Rest der Kennung.' },
+		vatIdForm: {
+			label: (whose) => 'Umsatzsteuer-Identifikationsnummer: ' + whose,
+			text: (value, country) => value + ': hat nicht die Form, die ' + country + ' seinen Nummern gibt.',
+		},
+		dueBeforeIssue: { label: () => 'Fälligkeit', text: (due, issue) => 'Fällig am ' + due + ', ausgestellt am ' + issue + ': Die Fälligkeit liegt vor dem Rechnungsdatum.' },
+		issueInFuture: { label: () => 'Rechnungsdatum', text: (issue) => issue + ' liegt in der Zukunft.' },
+		periodReversed: { label: (whose) => whose, text: (end, start) => 'Beginnt am ' + start + ', endet am ' + end + ': Das Ende liegt vor dem Beginn.' },
+	},
+	plausRoles: {
+		seller: 'Verkäufer',
+		buyer: 'Käufer',
+		taxRepresentative: 'Steuervertreter',
+		paymentAccount: 'Zahlungskonto',
+		debitedAccount: 'belastetes Konto',
+	},
+	plausLine: (line) => 'Position ' + line + ': Zeitraum',
+	plausInvoicePeriod: 'Abrechnungszeitraum',
+	northernIreland: 'Nordirland',
 	loading: 'Die Datei wird gelesen.',
 	framed: 'Der Viewer läuft nicht innerhalb einer anderen Seite.',
 	errorUnsupported: 'Diese Datei ist weder ein PDF noch eine XML-Datei.',
@@ -248,6 +288,32 @@ const en: Messages = {
 	recalcCalculated: 'recalculated',
 	recalcDifference: 'difference',
 	recalcLineByLine: 'The stated amount is what rounding the VAT of each line and adding it up gives.',
+	plausTitle: 'Identifiers and dates',
+	plausLead:
+		'The viewer also looks at what can be checked about a single detail on its own: the check digits of IBAN and Leitweg-ID, the form of VAT identification numbers, and whether dates contradict each other. It does not check whether the account, the authority or the taxpayer exists.',
+	plausClean: (checked) => (checked === 1 ? 'The detail that was checked is in order.' : 'All ' + checked + ' details that were checked are in order.'),
+	plausRemarks: (count, checked) => count + ' of ' + checked + (checked === 1 ? ' checked detail' : ' checked details') + (count === 1 ? ' stands out.' : ' stand out.'),
+	plausKinds: {
+		ibanChecksum: { label: (whose) => 'IBAN: ' + whose, text: (value) => value + ': the check digits do not fit the rest of the number.' },
+		leitwegIdChecksum: { label: () => 'Leitweg-ID in the buyer reference', text: (value) => value + ': the check digits do not fit the rest of the identifier.' },
+		vatIdForm: {
+			label: (whose) => 'VAT identification number: ' + whose,
+			text: (value, country) => value + ': does not have the form ' + country + ' gives its numbers.',
+		},
+		dueBeforeIssue: { label: () => 'Due date', text: (due, issue) => 'Due on ' + due + ', issued on ' + issue + ': the due date is before the invoice date.' },
+		issueInFuture: { label: () => 'Invoice date', text: (issue) => issue + ' is in the future.' },
+		periodReversed: { label: (whose) => whose, text: (end, start) => 'Starts on ' + start + ', ends on ' + end + ': the end is before the start.' },
+	},
+	plausRoles: {
+		seller: 'seller',
+		buyer: 'buyer',
+		taxRepresentative: 'tax representative',
+		paymentAccount: 'payment account',
+		debitedAccount: 'debited account',
+	},
+	plausLine: (line) => 'Line ' + line + ': period',
+	plausInvoicePeriod: 'Invoicing period',
+	northernIreland: 'Northern Ireland',
 	loading: 'Reading the file.',
 	framed: 'The viewer does not run inside another page.',
 	errorUnsupported: 'This file is neither a PDF nor an XML file.',

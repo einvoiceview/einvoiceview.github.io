@@ -5,17 +5,21 @@
 import { computed, onMounted, shallowRef } from 'vue'
 import type { Detection } from '../core/detect.ts'
 import type { Invoice } from '../core/invoice/model.ts'
-import { recalculate, scopeOf } from '../core/invoice/recalculate.ts'
+import { checkPlausibility } from '../core/invoice/plausibility.ts'
+import { recalculate, scopeOf, scopeOfOrder } from '../core/invoice/recalculate.ts'
+import type { Order } from '../core/order/model.ts'
 import type { ValidationReport } from '../core/validation/index.ts'
 import { applicableRuleSets } from '../core/validation/rule-sets.ts'
 import { t } from '../i18n.ts'
 import { format } from '../view/index.ts'
+import { describeRemarks } from '../view/plausibility-view.ts'
 import { describeDifferences } from '../view/recalculation-view.ts'
 import { groupFindings, summarize } from '../view/validation-view.ts'
 
-// The check of an invoice. Two things that do not depend on each other:
+// The check of a document. Things that do not depend on each other:
 //
-// - The recalculation of its amounts, the viewer's own. It is done at once.
+// - The recalculation of the amounts of an invoice or an order, the viewer's own. It is done at once.
+// - For an invoice, a look at identifiers and dates that can be judged on their own. Also at once.
 // - The check against the XML schema and the published rules, where the viewer has rules for the
 //   document. It starts when the tab is opened, because it needs a second or two and its own
 //   download, which a visitor who only reads should not pay.
@@ -24,8 +28,9 @@ const props = defineProps<{
 	detection: Detection
 	/** The file as it was opened: the schema check reads it on its own. */
 	bytes: Uint8Array
-	/** The document as an invoice, for the recalculation. */
+	/** The document as an invoice or as an order, for the viewer's own checks. */
 	invoice: Invoice | null
+	order: Order | null
 }>()
 
 type State = { status: 'running' } | { status: 'failed' } | { status: 'done'; report: ValidationReport }
@@ -37,8 +42,23 @@ const SHOWN_PLACES = 5
 
 const hasRules = applicableRuleSets(props.detection).length > 0
 
-const recalculation = props.invoice ? recalculate(props.invoice, scopeOf(props.detection)) : null
-const differences = recalculation ? describeDifferences(recalculation.differences, props.invoice?.currency ?? null, t, format) : []
+const recalculation = props.invoice
+	? recalculate(props.invoice, scopeOf(props.detection))
+	: props.order
+		? recalculate(props.order, scopeOfOrder(props.detection))
+		: null
+const currency = props.invoice?.currency ?? props.order?.currency ?? null
+const differences = recalculation ? describeDifferences(recalculation.differences, currency, t, format) : []
+
+// the day on the visitor's calendar, for the question whether an invoice is dated in the future
+function today(): string {
+	const now = new Date()
+	const two = (value: number): string => String(value).padStart(2, '0')
+	return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+}
+
+const plausibility = props.invoice ? checkPlausibility(props.invoice, today()) : null
+const remarks = plausibility ? describeRemarks(plausibility.remarks, t, format) : []
 
 const report = computed(() => (state.value.status === 'done' ? state.value.report : null))
 const groups = computed(() => (report.value ? groupFindings(report.value.findings) : []))
@@ -95,6 +115,24 @@ onMounted(async () => {
 					</dl>
 					<p class="sub">{{ row.from }}</p>
 					<p v-if="row.note" class="finding-message">{{ row.note }}</p>
+				</li>
+			</ul>
+		</section>
+
+		<section v-if="plausibility && plausibility.checked > 0" class="plausibility">
+			<h3 class="check-title">{{ t.plausTitle }}</h3>
+			<div class="check-summary" :class="{ 'check-clean': remarks.length === 0, 'check-differs': remarks.length > 0 }">
+				<p class="check-result">
+					{{ remarks.length === 0 ? t.plausClean(plausibility.checked) : t.plausRemarks(remarks.length, plausibility.checked) }}
+				</p>
+				<p class="check-scope">{{ t.plausLead }}</p>
+			</div>
+			<ul v-if="remarks.length > 0" class="check-findings">
+				<li v-for="(row, index) in remarks" :key="index" class="finding finding-warning remark">
+					<p class="finding-head">
+						<span class="finding-severity">{{ row.label }}</span>
+					</p>
+					<p class="finding-message">{{ row.text }}</p>
 				</li>
 			</ul>
 		</section>

@@ -180,9 +180,18 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await expect(schema).toContainText('Zeile 5', { timeout: 30_000 })
 	await expect(schema).toContainText("Element 'cbc:IssueDate': '01.12.2026' is not a valid value of the atomic type 'xs:date'.")
 
-	// there are no rules here for an order, so no check is offered
+	// there are no rules here for an order: its amounts are recalculated, and the tab says that this is all
 	await page.locator('input[type=file]').setInputFiles(xmlFile('order.xml', fullUblOrder))
 	await expect(page.locator('.doc-type')).toHaveText('Bestellung')
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(page.locator('.recalculation .check-result')).toHaveText(/^Alle \d+ nachgerechneten Beträge stimmen\.$/)
+	await expect(page.locator('.validation .notice')).toHaveText('Für dieses Dokument hat der Viewer keine Regeln. Geprüft ist nur, was die Nachrechnung zeigt.')
+	await expect(page.locator('.plausibility')).toHaveCount(0)
+	await expect(page.locator('.check-rules')).toHaveCount(0)
+
+	// a document without amounts and without rules has no check at all
+	await page.locator('input[type=file]').setInputFiles(xmlFile('lieferavis.xml', despatchAdvice))
+	await expect(page.locator('.doc-type')).toHaveText('Lieferavis')
 	await expect(page.getByRole('tab', { name: 'Prüfung' })).toHaveCount(0)
 
 	expect(problems).toEqual([])
@@ -241,6 +250,31 @@ test('the viewer recalculates an invoice itself and finds cents the rules let pa
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.recalculation .check-result')).toHaveText('Alle 10 nachgerechneten Beträge stimmen.')
 	await expect(page.locator('.difference')).toHaveCount(0)
+	// and so are its identifiers and dates: an IBAN, a Leitweg-ID, two VAT numbers, three dates
+	await expect(page.locator('.plausibility .check-result')).toHaveText('Alle 7 geprüften Angaben sind unauffällig.')
+	await expect(page.locator('.remark')).toHaveCount(0)
+
+	// one digit of the IBAN wrong, the check digits of the Leitweg-ID wrong, a VAT number one digit short, due before issued
+	const typos = pairedUblInvoice
+		.replace('DE02120300000000202051', 'DE02120300000000202052')
+		.replace('04011000-12345-03', '04011000-12345-34')
+		.replace('<cbc:CompanyID>DE123456789</cbc:CompanyID>', '<cbc:CompanyID>DE12345678</cbc:CompanyID>')
+		.replace('<cbc:DueDate>2026-12-31</cbc:DueDate>', '<cbc:DueDate>2026-11-30</cbc:DueDate>')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('tippfehler.xml', typos))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(page.locator('.plausibility .check-result')).toHaveText('4 von 7 geprüften Angaben fallen auf.')
+	await expect(page.locator('.remark .finding-severity')).toHaveText([
+		'IBAN: Zahlungskonto',
+		'Leitweg-ID in der Käuferreferenz',
+		'Umsatzsteuer-Identifikationsnummer: Verkäufer',
+		'Fälligkeit',
+	])
+	await expect(page.locator('.remark .finding-message')).toHaveText([
+		'DE02120300000000202052: Die Prüfziffern passen nicht zum Rest der Nummer.',
+		'04011000-12345-34: Die Prüfziffern passen nicht zum Rest der Kennung.',
+		'DE12345678: hat nicht die Form, die Deutschland seinen Nummern gibt.',
+		'Fällig am 30.11.2026, ausgestellt am 01.12.2026: Die Fälligkeit liegt vor dem Rechnungsdatum.',
+	])
 
 	// an invoice the viewer has no rules for is recalculated all the same, as far as it stands on its own
 	await page.locator('input[type=file]').setInputFiles(xmlFile('extended.xml', pairedCiiInvoice.replace('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0', 'urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')))

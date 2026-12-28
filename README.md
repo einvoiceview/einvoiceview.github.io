@@ -37,6 +37,10 @@ What it does today:
 - recalculates every invoice itself, to the cent and apart from the rules: each line from quantity
   and price, the sums, the VAT of each rate and the totals. The rules of EN 16931 allow some of
   these a difference of just under one currency unit and have no rule for a single line
+- recalculates orders the same way
+- looks at what can be checked about a single detail of an invoice on its own: the check digits of
+  IBAN and Leitweg-ID, the form of the VAT identification numbers of EU member states, and dates
+  that contradict each other
 - shows any XML document as an outline of labelled values and as formatted XML
 - offers three invented sample invoices for a visitor without a file at hand: an XRechnung, a
   ZUGFeRD PDF and an invoice with errors

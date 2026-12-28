@@ -13,6 +13,7 @@ import InvoiceView from './components/invoice/InvoiceView.vue'
 import OrderView from './components/invoice/OrderView.vue'
 import XmlOutline from './components/XmlOutline.vue'
 import XmlSource from './components/XmlSource.vue'
+import { recalculate, scopeOfOrder } from './core/invoice/recalculate.ts'
 import { hasDocumentView, LoadError, loadFile, type LoadedEntry, type LoadedFile } from './core/load.ts'
 import { applicableRuleSets } from './core/validation/rule-sets.ts'
 import { t } from './i18n.ts'
@@ -35,11 +36,14 @@ const dragging = ref(false)
 const file = computed(() => (state.value.status === 'loaded' ? state.value.file : null))
 const entry = computed<LoadedEntry | null>(() => file.value?.entries[selected.value] ?? null)
 
-// The check is offered for every invoice, whose amounts the viewer recalculates, and for any
-// document there are published rules for.
-const checkable = computed(
-	() => !!entry.value?.detection && (!!entry.value.invoice || applicableRuleSets(entry.value.detection).length > 0),
-)
+// The check is offered for every invoice, whose amounts the viewer recalculates, for an order that
+// has amounts to recalculate, and for any document there are published rules for.
+const checkable = computed(() => {
+	const current = entry.value
+	if (!current?.detection) return false
+	if (current.invoice || applicableRuleSets(current.detection).length > 0) return true
+	return !!current.order && recalculate(current.order, scopeOfOrder(current.detection)).checked > 0
+})
 
 // What cannot be shown as a document is shown as text, up to this many characters.
 const PLAIN_TEXT_LIMIT = 200_000
@@ -256,6 +260,7 @@ onBeforeUnmount(() => {
 					:detection="entry.detection"
 					:bytes="entry.bytes"
 					:invoice="entry.invoice ?? null"
+					:order="entry.order ?? null"
 				/>
 				<XmlSource v-else :key="`source-${selected}`" :xml="entry.xml.document" />
 			</template>

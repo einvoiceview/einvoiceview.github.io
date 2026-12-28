@@ -9,8 +9,10 @@ import { describe, expect, it } from 'vitest'
 import { add, divide, equal, isRoundingOf, multiply, parseExact, round, subtract, sum, toFixed } from '../src/core/decimal.ts'
 import { detect } from '../src/core/detect.ts'
 import { parseInvoice } from '../src/core/invoice/index.ts'
-import { recalculate, scopeOf, type Difference } from '../src/core/invoice/recalculate.ts'
+import { recalculate, scopeOf, scopeOfOrder, type Difference } from '../src/core/invoice/recalculate.ts'
+import { parseOrder } from '../src/core/order/index.ts'
 import { parseXml } from '../src/core/xml.ts'
+import { fullUblOrder } from './helpers/orders.ts'
 import { ciiInvoice } from './helpers/samples.ts'
 
 const exact = (text: string) => parseExact(text)!
@@ -238,5 +240,30 @@ describe('how much of a document is recalculated', () => {
 		expect(result.scope).toBe('partial')
 		expect(result.checked).toBe(4)
 		expect(short(result.differences)).toEqual(['lineNet 1: 190.01 stated, 190.00 calculated, 0.01'])
+	})
+})
+
+describe('the recalculation of an order', () => {
+	const order = (text: string) => {
+		const document = parseXml(new TextEncoder().encode(text)).document!
+		const detection = detect(document)
+		return recalculate(parseOrder(document, detection)!, scopeOfOrder(detection))
+	}
+
+	it('goes over the lines and the totals of an order as over those of an invoice', () => {
+		const result = order(fullUblOrder)
+		expect(result.scope).toBe('full')
+		expect(result.checked).toBeGreaterThanOrEqual(5)
+		expect(result.differences).toEqual([])
+	})
+
+	it('finds an order total that does not follow from its lines', () => {
+		const wrong = order(fullUblOrder.replace('<cbc:LineExtensionAmount currencyID="EUR">270.00</cbc:LineExtensionAmount>', '<cbc:LineExtensionAmount currencyID="EUR">270.02</cbc:LineExtensionAmount>'))
+		expect(short(wrong.differences).filter((entry) => entry.startsWith('lineSum'))).toEqual(['lineSum: 270.02 stated, 270.00 calculated, 0.02'])
+	})
+
+	it('recalculates of an order in another syntax only what stands on its own', () => {
+		const document = parseXml(new TextEncoder().encode(fullUblOrder)).document!
+		expect(scopeOfOrder({ ...detect(document), syntax: 'cio' })).toBe('partial')
 	})
 })

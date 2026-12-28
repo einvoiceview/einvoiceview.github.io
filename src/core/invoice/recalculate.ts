@@ -37,7 +37,18 @@
 
 import { add, divide, isRoundingOf, multiply, parseExact, round, subtract, sum, toFixed, ZERO, type Exact } from '../decimal.ts'
 import type { Detection } from '../detect.ts'
-import type { AllowanceCharge, Amount, Invoice } from './model.ts'
+import type { AllowanceCharge, Amount, LineItem, Totals, VatBreakdown } from './model.ts'
+
+/**
+ * What is recalculated: lines, allowances and charges, the VAT breakdown and the totals. An
+ * invoice has these, and so has an order, whose amounts are made up the same way.
+ */
+export interface Calculable {
+	lines: LineItem[]
+	allowancesCharges: AllowanceCharge[]
+	vatBreakdown: VatBreakdown[]
+	totals: Totals
+}
 
 export type DifferenceKind =
 	| 'lineNet'
@@ -87,6 +98,14 @@ export function scopeOf(detection: Detection): Scope {
 	return specification.startsWith(`${EN16931}#compliant#`) && !specification.includes('#conformant#') ? 'full' : 'partial'
 }
 
+/**
+ * The same for an order. The UBL order of Peppol BIS is made up like an invoice of EN 16931; of
+ * the Cross Industry Order (Order-X) only what stands on its own is recalculated.
+ */
+export function scopeOfOrder(detection: Detection): Scope {
+	return detection.syntax === 'ubl' ? 'full' : 'partial'
+}
+
 const PLACES = 2
 
 const exact = (amount: Amount | null | undefined): Exact | null => parseExact(amount?.value)
@@ -108,7 +127,7 @@ function rateKey(category: string | null, rate: string | null): string {
 
 const ALWAYS: DifferenceKind[] = ['lineNet', 'vatAmount', 'vatTotal', 'gross']
 
-export function recalculate(invoice: Invoice, scope: Scope): Recalculation {
+export function recalculate(invoice: Calculable, scope: Scope): Recalculation {
 	const differences: Difference[] = []
 	let checked = 0
 
