@@ -7,21 +7,28 @@
 //
 // Run it whenever the rule files in /rules, the evaluator or its XPath engine change:
 //
-//     npm run reference -- --en16931 <folder> --xrechnung <folder> --samples <folder>
+//     npm run reference -- --en16931 <folder> --xrechnung <folder> --samples <folder> --facturx <folder>
 //
 //   --en16931    a clone of https://github.com/ConnectingEurope/eInvoicing-EN16931 at the version in /rules
 //   --xrechnung  the unpacked release of https://github.com/itplr-kosit/xrechnung-schematron in /rules
 //   --samples    a clone of https://github.com/itplr-kosit/xrechnung-testsuite
+//   --facturx    the unpacked package of ZUGFeRD and Factur-X at the version in /rules (the folder
+//                that holds "Schema" and "Examples")
+//   --more       optional: a folder of further invoices in CII for the profile rules, such as the
+//                ones embedded in the PDF files of https://github.com/ZUGFeRD/corpus, taken out
 //   --damaged N  how many damaged copies of each sample to try (default 6)
+//   --only TEXT  only the rule sets whose name contains this, such as "facturx"
 //
 // It runs three things through both and compares the rules each reports as failed:
-// the unit tests of EN 16931, whole sample invoices, and damaged copies of them.
+// the unit tests of EN 16931, whole sample invoices, and damaged copies of them. The rules of a
+// ZUGFeRD and Factur-X profile get every sample in CII, of whatever profile: an invoice of
+// another profile breaks many of them, which is what a comparison wants.
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { validate } from '../src/core/validation/evaluate.ts'
 import type { RuleSetId } from '../src/core/validation/index.ts'
@@ -46,13 +53,38 @@ function argument(name: string, fallback?: string): string {
 const en16931 = argument('en16931')
 const xrechnung = argument('xrechnung')
 const samples = argument('samples')
+const facturX = argument('facturx')
 const damagedCopies = Number(argument('damaged', '6'))
+const only = argument('only', '')
+const more = argument('more', '')
+
+// the stylesheet of a profile, in the package's folder of that profile
+const profileStylesheet = (folder: string, name: string): string => join(facturX, `Schema/${folder}/_XSLT_${name}/FACTUR-X_${name}.xslt`)
 
 const STYLESHEETS: Record<RuleSetId, string> = {
 	'en16931-ubl': join(en16931, 'ubl/xslt/EN16931-UBL-validation.xslt'),
 	'en16931-cii': join(en16931, 'cii/xslt/EN16931-CII-validation.xslt'),
 	'xrechnung-ubl': join(xrechnung, 'schematron/ubl/XRechnung-UBL-validation.xsl'),
 	'xrechnung-cii': join(xrechnung, 'schematron/cii/XRechnung-CII-validation.xsl'),
+	'facturx-minimum': profileStylesheet('0_Factur-X_1.10.0_MINIMUM', 'MINIMUM'),
+	'facturx-basicwl': profileStylesheet('1_Factur-X_1.10.0_BASICWL', 'BASIC-WL'),
+	'facturx-basic': profileStylesheet('2_Factur-X_1.10.0_BASIC', 'BASIC'),
+	'facturx-en16931': profileStylesheet('3_Factur-X_1.10.0_EN16931', 'EN16931'),
+	'facturx-extended': profileStylesheet('4_Factur-X_1.10.0_EXTENDED', 'EXTENDED'),
+}
+
+// What SaxonJS compiles wrong, by rule set: the text in the stylesheet, and text that says the
+// same and compiles right. Without it the reference aborts on nearly every document and there
+// is nothing to compare.
+//
+// Two rules of the profile EXTENDED (BR-FXEXT-CO-10 and BR-FXEXT-CO-13) round a sum with
+// "sum(...) * xs:decimal(100)) div xs:decimal(100)". The sum of values without a type is a
+// floating point number, and so is its product with a decimal. SaxonJS compiles the
+// multiplication for two decimals and then refuses the number that sum() gives it ("Required
+// item type of first operand of 'arith' is xs:decimal; supplied value is xs:double"). With the
+// integer 100 the product is the same floating point number, and SaxonJS compiles it right.
+const REFERENCE_NEEDS: Partial<Record<RuleSetId, [string, string][]>> = {
+	'facturx-extended': [['* xs:decimal(100)) div xs:decimal(100)', '* 100) div 100']],
 }
 
 // SaxonJS runs a stylesheet in a compiled form. Compiling takes about half a minute for the
@@ -60,8 +92,27 @@ const STYLESHEETS: Record<RuleSetId, string> = {
 function compiledStylesheet(id: RuleSetId): unknown {
 	const cache = join(tmpdir(), 'einvoiceview-reference')
 	mkdirSync(cache, { recursive: true })
-	const source = STYLESHEETS[id]
-	const target = join(cache, `${id}-${statSync(source).size}-${Math.round(statSync(source).mtimeMs)}.sef.json`)
+	const original = STYLESHEETS[id]
+	const changes = REFERENCE_NEEDS[id] ?? []
+	const name = `${id}-${statSync(original).size}-${Math.round(statSync(original).mtimeMs)}${changes.length > 0 ? `-with-${changes.length}-changes` : ''}`
+	const target = join(cache, `${name}.sef.json`)
+	let source = original
+	if (changes.length > 0) {
+		// A copy with the changes, in a folder of its own together with the files the stylesheet
+		// reads beside itself (its code lists): compiled, it looks for them where its source was.
+		let text = readFileSync(original, 'utf8')
+		for (const [from, to] of changes) {
+			if (!text.includes(from)) throw new Error(`${original} no longer holds "${from}": see REFERENCE_NEEDS`)
+			text = text.split(from).join(to)
+		}
+		const folder = join(cache, name)
+		mkdirSync(folder, { recursive: true })
+		for (const entry of readdirSync(dirname(original), { withFileTypes: true })) {
+			if (entry.isFile()) copyFileSync(join(dirname(original), entry.name), join(folder, entry.name))
+		}
+		source = join(folder, basename(original))
+		writeFileSync(source, text)
+	}
 	if (!existsSync(target)) {
 		console.log(`compiling ${source} for the reference`)
 		const compiler = require.resolve('xslt3/xslt3.js')
@@ -76,6 +127,8 @@ interface Outcome {
 	/** The reference stops at the first rule that raises an error. The evaluator skips that rule. */
 	aborted: boolean
 	skipped: number
+	/** The rules the evaluator skipped, with the reason of the first. */
+	skippedRules?: string
 }
 
 function reference(stylesheet: unknown, text: string): Outcome {
@@ -94,6 +147,10 @@ async function evaluator(rules: CompiledRules, text: string): Promise<Outcome> {
 		failed: [...new Set(result.findings.map((finding) => finding.id))].sort(),
 		aborted: false,
 		skipped: result.unevaluated.length,
+		skippedRules:
+			result.unevaluated.length > 0
+				? `${[...new Set(result.unevaluated.map((entry) => entry.id))].join(', ')} (${result.unevaluated[0]!.reason})`
+				: undefined,
 	}
 }
 
@@ -122,6 +179,7 @@ class Tally {
 	skippedOnly = 0
 	setAside = 0
 	different: string[] = []
+	skipped: string[] = []
 
 	constructor(title: string) {
 		this.title = title
@@ -140,6 +198,7 @@ class Tally {
 		} else if (comparable(expected.failed) === comparable(actual.failed)) {
 			// same failed rules, but the evaluator met an error in a rule where the reference did not
 			this.skippedOnly++
+			this.skipped.push(`${label}: ${actual.skippedRules ?? ''}`)
 		} else {
 			const onlyReference = expected.failed.filter((id) => !actual.failed.includes(id))
 			const onlyEvaluator = actual.failed.filter((id) => !expected.failed.includes(id))
@@ -156,6 +215,7 @@ class Tally {
 				(this.setAside > 0 ? `, ${this.setAside} of them apart from ${[...REFERENCE_CANNOT].join(' and ')}, which the reference cannot compute` : ''),
 		)
 		for (const line of this.different.slice(0, 10)) console.log(`    DIFFERENT ${line}`)
+		for (const line of this.skipped.slice(0, 5)) console.log(`    SKIPPED ${line}`)
 		return this.different.length === 0
 	}
 }
@@ -205,15 +265,29 @@ function damage(text: string, next: () => number): { text: string; what: string 
 let agreed = true
 const started = Date.now()
 
+// every sample in CII: those of the XRechnung test suite and the examples of the ZUGFeRD package
+const isCii = (path: string): boolean => /<(?:[A-Za-z]+:)?CrossIndustryInvoice[\s>]/.test(readFileSync(path, 'utf8'))
+const ciiSamples = (): string[] => [
+	...filesBelow(samples, /_uncefact\.xml$/),
+	...[...filesBelow(join(facturX, 'Examples'), /\.xml$/i)].filter(isCii),
+	...(more ? [...filesBelow(more, /\.xml$/i)].filter(isCii) : []),
+]
+
 for (const [id, samplePattern] of [
 	['en16931-ubl', /_ubl\.xml$/],
 	['en16931-cii', /_uncefact\.xml$/],
 	['xrechnung-ubl', /_ubl\.xml$/],
 	['xrechnung-cii', /_uncefact\.xml$/],
+	['facturx-minimum', null],
+	['facturx-basicwl', null],
+	['facturx-basic', null],
+	['facturx-en16931', null],
+	['facturx-extended', null],
 ] as const) {
+	if (!id.includes(only)) continue
 	const stylesheet = compiledStylesheet(id)
 	const source = await loadRulesFromDisk(id)
-	const rules = compileRules(id, source.main, source.includes)
+	const rules = compileRules(id, source.main, source.includes, source.documents)
 	console.log(`\n## ${id} (${rules.checkCount} checks)`)
 
 	if (id === 'en16931-ubl') {
@@ -245,7 +319,7 @@ for (const [id, samplePattern] of [
 	const whole = new Tally('  whole documents')
 	const damaged = new Tally('  damaged copies')
 	let index = 0
-	for (const path of filesBelow(samples, samplePattern)) {
+	for (const path of samplePattern ? filesBelow(samples, samplePattern) : ciiSamples()) {
 		const text = readFileSync(path, 'utf8')
 		whole.add(path, reference(stylesheet, text), await evaluator(rules, text))
 		const next = seeded(++index * 7919)

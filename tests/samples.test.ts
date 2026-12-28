@@ -36,7 +36,7 @@ describe('the sample invoices', { timeout: 120_000 }, () => {
 		expect(entry.detection).toMatchObject({ syntax: 'ubl', kind: 'invoice', profile: 'XRechnung 3.0' })
 		expect(entry.invoice).toMatchObject({ number: 'R-2026-0815', seller: { name: 'Beispiel Lieferant GmbH' }, buyer: { name: 'Muster Kunde AG' } })
 		expect(entry.invoice?.lines).toHaveLength(2)
-		expect(report.schema?.findings).toEqual([])
+		expect(report.schemas.map((schema) => [schema.id, schema.findings])).toEqual([['ubl-2.1', []]])
 		expect(report.ruleSets.map((set) => set.title)).toEqual(['EN 16931', 'XRechnung 3.0'])
 		expect(report.findings).toEqual([])
 		expect(report.unevaluated).toEqual([])
@@ -50,8 +50,12 @@ describe('the sample invoices', { timeout: 120_000 }, () => {
 		expect(entry.detection).toMatchObject({ syntax: 'cii', kind: 'invoice', profile: 'EN 16931' })
 		expect(entry.invoice).toMatchObject({ number: 'R-2026-0815', seller: { name: 'Beispiel Lieferant GmbH' } })
 		expect(entry.invoice?.lines).toHaveLength(2)
-		expect(report.schema?.findings).toEqual([])
-		expect(report.ruleSets.map((set) => set.title)).toEqual(['EN 16931'])
+		// an invoice in CII that claims the plain standard is of the ZUGFeRD profile EN 16931 as well
+		expect(report.schemas.map((schema) => [schema.id, schema.findings])).toEqual([
+			['cii-d16b', []],
+			['facturx-en16931', []],
+		])
+		expect(report.ruleSets.map((set) => set.title)).toEqual(['EN 16931', 'ZUGFeRD / Factur-X EN 16931'])
 		expect(report.findings).toEqual([])
 		expect(report.unevaluated).toEqual([])
 	})
@@ -70,7 +74,7 @@ describe('the sample invoices', { timeout: 120_000 }, () => {
 	it('the one with faults: exactly the three that were put into it', async () => {
 		const { entry, report } = await open('faulty', 'beispiel-mit-fehlern.xml')
 		expect(entry.detection).toMatchObject({ syntax: 'ubl', kind: 'invoice', profile: 'XRechnung 3.0' })
-		expect(report.schema?.findings).toEqual([])
+		expect(report.schemas.map((schema) => [schema.id, schema.findings])).toEqual([['ubl-2.1', []]])
 		expect(report.unevaluated).toEqual([])
 		expect(levels(report)).toEqual(['BR-CL-23 warning', 'BR-CO-16 fatal', 'BR-DE-15 fatal'])
 		// the unit code is an error to the rule file and a warning in an XRechnung

@@ -8,6 +8,7 @@ import { buildPdf } from '../tests/helpers/pdf.ts'
 import { catalogue, despatchAdvice, orderResponse } from '../tests/helpers/family.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from '../tests/helpers/invoices.ts'
 import { fullUblOrder } from '../tests/helpers/orders.ts'
+import { extendedInvoice, minimumInvoice } from '../tests/helpers/profiles.ts'
 import { ciiInvoice, ublOrder } from '../tests/helpers/samples.ts'
 
 // Everything the browser complains about: script errors and refusals by the site's own policy.
@@ -186,7 +187,7 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await expect(page.locator('.doc-type')).toHaveText('Bestellung')
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.recalculation .check-result')).toHaveText(/^Alle \d+ nachgerechneten Beträge stimmen\.$/)
-	await expect(page.locator('.validation .notice')).toHaveText(/^Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft[.] Der Viewer hat die Regeln von EN 16931 und XRechnung 3[.]0, aber nicht die für „.+“[.] Geprüft ist, was oben steht[.]$/)
+	await expect(page.locator('.validation .notice')).toHaveText(/^Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft[.] Der Viewer hat die Regeln von EN 16931, von XRechnung 3[.]0 und der Profile von ZUGFeRD 2 und Factur-X, aber nicht die für „.+“[.] Geprüft ist, was oben steht[.]$/)
 	await expect(page.locator('.plausibility')).toHaveCount(0)
 	await expect(page.locator('.check-rules')).toHaveCount(0)
 
@@ -194,6 +195,47 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await page.locator('input[type=file]').setInputFiles(xmlFile('lieferavis.xml', despatchAdvice))
 	await expect(page.locator('.doc-type')).toHaveText('Lieferavis')
 	await expect(page.getByRole('tab', { name: 'Prüfung' })).toHaveCount(0)
+
+	expect(problems).toEqual([])
+})
+
+test('a ZUGFeRD invoice is checked against the schema and the rules of its profile', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+
+	// EXTENDED, the profile outside the standard that ERP systems write most
+	await page.locator('input[type=file]').setInputFiles(xmlFile('extended.xml', extendedInvoice))
+	await expect(page.locator('.summary')).toContainText('ZUGFeRD 2 / Factur-X EXTENDED')
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	const summary = page.locator('.check-rules')
+	await expect(summary).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
+	await expect(summary.locator('.check-scope').first()).toHaveText(
+		'Geprüft gegen XML-Schema ZUGFeRD / Factur-X EXTENDED 2.6.0 / 1.10.0; ZUGFeRD / Factur-X EXTENDED, Regeln 2.6.0 / 1.10.0 (1554 Prüfungen).',
+	)
+	await expect(page.locator('.validation .notice')).toHaveCount(0)
+
+	// a total that is one euro off breaks the rules the profile has for the amounts
+	const wrongTotal = extendedInvoice.replace('<ram:GrandTotalAmount>226.10', '<ram:GrandTotalAmount>227.10')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('extended-falsch.xml', wrongTotal))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(summary).toContainText('2 Fehler', { timeout: 30_000 })
+	await expect(page.locator('.finding-id')).toHaveText(['BR-FXEXT-CO-15', 'BR-FXEXT-CO-16'])
+
+	// a currency that is in no list: the rules look it up in the code list of the profile
+	const wrongCurrency = minimumInvoice.replace('<ram:InvoiceCurrencyCode>EUR', '<ram:InvoiceCurrencyCode>EUX')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('minimum-waehrung.xml', wrongCurrency))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(page.locator('.rule-findings .finding-message').first()).toHaveText("Value of 'ram:InvoiceCurrencyCode' is not allowed.", { timeout: 30_000 })
+	await expect(summary).toContainText('ZUGFeRD / Factur-X MINIMUM, Regeln 2.6.0 / 1.10.0 (67 Prüfungen)')
+
+	// MINIMUM has no place for a postcode: the schema of the profile says so, with the line
+	const postcode = minimumInvoice.replace('<ram:CountryID>DE</ram:CountryID>', '<ram:PostcodeCode>12345</ram:PostcodeCode><ram:CountryID>DE</ram:CountryID>')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('minimum-plz.xml', postcode))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	const schema = page.locator('.schema-findings')
+	await expect(schema).toContainText('Zeile 15', { timeout: 30_000 })
+	await expect(schema).toContainText("Element 'ram:PostcodeCode': This element is not expected. Expected is ( ram:CountryID ).")
+	await expect(page.locator('.finding-fatal .finding-id').first()).toHaveText('XML-Schema ZUGFeRD / Factur-X MINIMUM 2.6.0 / 1.10.0')
 
 	expect(problems).toEqual([])
 })
@@ -278,11 +320,12 @@ test('the viewer recalculates an invoice itself and finds cents the rules let pa
 	])
 
 	// an invoice the viewer has no rules for is recalculated all the same, as far as it stands on its own
-	await page.locator('input[type=file]').setInputFiles(xmlFile('extended.xml', pairedCiiInvoice.replace('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0', 'urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')))
+	// (the revised standard of 2026, whose rules are not those of 2017)
+	await page.locator('input[type=file]').setInputFiles(xmlFile('norm-2026.xml', pairedCiiInvoice.replace('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0', 'urn:cen.eu:en16931:2026')))
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.recalculation .check-result')).toHaveText('Alle 5 nachgerechneten Beträge stimmen.')
 	await expect(page.locator('.recalculation .check-scope')).toContainText('was sich bei diesem Dokument für sich prüfen lässt')
-	await expect(page.locator('.validation .notice')).toHaveText('Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft. Der Viewer hat die Regeln von EN 16931 und XRechnung 3.0, aber nicht die für „ZUGFeRD 2 / Factur-X EXTENDED“. Geprüft ist, was oben steht.')
+	await expect(page.locator('.validation .notice')).toHaveText('Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft. Der Viewer hat die Regeln von EN 16931, von XRechnung 3.0 und der Profile von ZUGFeRD 2 und Factur-X, aber nicht die für „EN 16931 (2026)“. Geprüft ist, was oben steht.')
 	await expect(page.locator('.check-rules')).toHaveCount(0)
 	expect(problems).toEqual([])
 })
@@ -375,6 +418,10 @@ test('a visitor without a file can load three samples, and each is what its butt
 	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.check-rules')).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
+	// it is under the standard and of the ZUGFeRD profile EN 16931: both schemas and both rule sets
+	await expect(page.locator('.check-rules .check-scope').first()).toHaveText(
+		'Geprüft gegen XML-Schema UN/CEFACT CII D16B; XML-Schema ZUGFeRD / Factur-X EN 16931 2.6.0 / 1.10.0; EN 16931, Regeln 1.3.17.1 (810 Prüfungen); ZUGFeRD / Factur-X EN 16931, Regeln 2.6.0 / 1.10.0 (629 Prüfungen).',
+	)
 
 	// the one with faults opens with its check: two errors and a warning, the three that were put in
 	await page.reload()

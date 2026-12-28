@@ -6,7 +6,7 @@
 		<meta name="referrer" content="no-referrer">
 		<meta name="color-scheme" content="light dark">
 		<title>XRechnung und ZUGFeRD öffnen, lesen und prüfen | einvoiceview</title>
-		<meta name="description" content="XRechnung, ZUGFeRD oder Factur-X im Browser öffnen, als Beleg lesen und gegen die Regeln von EN 16931 und XRechnung prüfen. Kostenlos, ohne Anmeldung, ohne Upload.">
+		<meta name="description" content="XRechnung, ZUGFeRD oder Factur-X im Browser öffnen, als Beleg lesen und gegen die Regeln von EN 16931, XRechnung und ZUGFeRD prüfen. Kostenlos, ohne Anmeldung, ohne Upload.">
 		<link rel="icon" href="/favicon.ico" sizes="32x32">
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -28,8 +28,8 @@
 				<p>
 					Öffnen Sie eine XRechnung, eine ZUGFeRD- oder Factur-X-Rechnung, eine Bestellung oder ein
 					anderes XML-Geschäftsdokument. Der Viewer zeigt den Inhalt als lesbaren Beleg, listet alle
-					in einem PDF eingebetteten Dateien auf und prüft Rechnungen gegen die Regeln von EN 16931
-					und XRechnung.
+					in einem PDF eingebetteten Dateien auf und prüft Rechnungen gegen die Regeln von EN 16931,
+					XRechnung und ZUGFeRD.
 				</p>
 				<p>Keine Datei zur Hand? Im Feld unten stehen drei Beispiele, weitere Dateien unter <a href="./testdaten/">Testdaten</a>.</p>
 			</section>
@@ -70,17 +70,18 @@
 					Prüfziffern von IBAN und Leitweg-ID, die Form der Umsatzsteuer-Identifikationsnummern und ob Daten
 					einander widersprechen. Ob es das Konto oder die Nummer gibt, kann er nicht prüfen.
 				</p>
-				<p>Rechnungen und Gutschriften nach EN 16931 prüft er außerdem, in dieser Reihenfolge, gegen</p>
+				<p>Rechnungen und Gutschriften prüft er außerdem, in dieser Reihenfolge, gegen</p>
 				<ul>
-					<li>das XML-Schema der Syntax, UBL 2.1 oder CII D16B,</li>
-					<li>alle veröffentlichten Regeln der EN 16931,</li>
-					<li>bei einer XRechnung 3.0 zusätzlich alle Regeln der XRechnung. Fehler, Warnungen und Hinweise sind dort so eingestuft wie im Validator der KoSIT.</li>
+					<li>das XML-Schema: UBL 2.1 oder CII D16B bei einer Rechnung nach EN 16931, bei ZUGFeRD 2 und Factur-X das Schema des Profils,</li>
+					<li>bei einer Rechnung nach EN 16931 alle veröffentlichten Regeln der Norm,</li>
+					<li>bei einer XRechnung 3.0 zusätzlich alle Regeln der XRechnung. Fehler, Warnungen und Hinweise sind dort so eingestuft wie im Validator der KoSIT,</li>
+					<li>bei ZUGFeRD 2 und Factur-X alle Regeln des Profils, ob MINIMUM, BASIC WL, BASIC, EN 16931 oder EXTENDED, in der Fassung ZUGFeRD 2.6 und Factur-X 1.10.</li>
 				</ul>
 				<p>
 					Jeder Verstoß steht mit der Nummer der Regel, ihrem Wortlaut und der Stelle im Dokument da. Für
-					ZUGFeRD 1 und die ZUGFeRD-Profile MINIMUM, BASIC WL und EXTENDED hat der Viewer keine Regeln;
-					solche Rechnungen rechnet er nur nach. Die eigenen Regeln von Peppol prüft er nicht. Das Ergebnis
-					ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder rechtliche Beratung.
+					ZUGFeRD 1 hat der Viewer keine Regeln; solche Rechnungen rechnet er nur nach. Die eigenen Regeln
+					von Peppol prüft er nicht. Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche
+					oder rechtliche Beratung.
 				</p>
 
 				<h2>Häufige Fragen</h2>

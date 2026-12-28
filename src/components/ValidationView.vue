@@ -63,10 +63,12 @@ const remarks = plausibility ? describeRemarks(plausibility.remarks, t, format) 
 const report = computed(() => (state.value.status === 'done' ? state.value.report : null))
 const groups = computed(() => (report.value ? groupFindings(report.value.findings) : []))
 const counts = computed(() => summarize(report.value?.findings ?? []))
-const schemaFindings = computed(() => report.value?.schema?.findings ?? [])
+// the schemas the document breaks; an invoice of a ZUGFeRD profile can have two to meet
+const brokenSchemas = computed(() => (report.value?.schemas ?? []).filter((schema) => schema.findings.length > 0))
+const schemaFindings = computed(() => brokenSchemas.value.reduce((sum, schema) => sum + schema.findings.length, 0))
 // a breach of the schema is an error like a broken rule
-const errors = computed(() => counts.value.fatal + schemaFindings.value.length)
-const clean = computed(() => groups.value.length === 0 && schemaFindings.value.length === 0)
+const errors = computed(() => counts.value.fatal + schemaFindings.value)
+const clean = computed(() => groups.value.length === 0 && schemaFindings.value === 0)
 
 onMounted(async () => {
 	if (!hasRules) return
@@ -156,7 +158,7 @@ onMounted(async () => {
 				</p>
 				<p class="check-scope">
 					{{ t.checkAgainst }}
-					<template v-if="report.schema">{{ t.checkSchema(report.schema.title) }}; </template>
+					<template v-for="schema in report.schemas" :key="schema.id">{{ t.checkSchema(schema.title) }}; </template>
 					<template v-for="(set, index) in report.ruleSets" :key="set.id">
 						<template v-if="index > 0">; </template>{{ t.checkRuleSet(set.title, set.version, set.checks) }}
 					</template>.
@@ -166,14 +168,14 @@ onMounted(async () => {
 				</p>
 			</div>
 
-			<section v-if="report.schema && schemaFindings.length > 0" class="finding finding-fatal">
+			<section v-for="schema in brokenSchemas" :key="schema.id" class="finding finding-fatal">
 				<p class="finding-head">
 					<span class="finding-severity">{{ t.severity.fatal }}</span>
-					<span class="finding-id">{{ t.checkSchema(report.schema.title) }}</span>
+					<span class="finding-id">{{ t.checkSchema(schema.title) }}</span>
 				</p>
 				<p class="finding-message">{{ t.checkSchemaBroken }}</p>
 				<ul class="finding-places schema-findings">
-					<li v-for="(finding, index) in schemaFindings" :key="index">
+					<li v-for="(finding, index) in schema.findings" :key="index">
 						<span v-if="finding.line !== null" class="identifier">{{ t.checkLine(finding.line) }}</span>
 						{{ finding.message }}
 					</li>

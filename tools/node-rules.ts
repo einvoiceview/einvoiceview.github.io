@@ -10,7 +10,19 @@ import type { RuleSetId, SchemaFiles, Sources } from '../src/core/validation/ind
 
 const file = (path: string): string => readFileSync(fileURLToPath(new URL(`../rules/${path}`, import.meta.url)), 'utf8')
 
-const FILES: Record<RuleSetId, { main: string; includes: Record<string, string> }> = {
+// The rules of a ZUGFeRD and Factur-X profile look their code lists up in a file beside them.
+const facturX = (name: string): { main: string; includes: Record<string, string>; documents: Record<string, string> } => ({
+	main: `factur-x/FACTUR-X_${name}.sch`,
+	includes: {},
+	documents: { [`FACTUR-X_${name}_codedb.xml`]: `factur-x/FACTUR-X_${name}_codedb.xml` },
+})
+
+const FILES: Record<RuleSetId, { main: string; includes: Record<string, string>; documents?: Record<string, string> }> = {
+	'facturx-minimum': facturX('MINIMUM'),
+	'facturx-basicwl': facturX('BASIC-WL'),
+	'facturx-basic': facturX('BASIC'),
+	'facturx-en16931': facturX('EN16931'),
+	'facturx-extended': facturX('EXTENDED'),
 	'en16931-ubl': { main: 'en16931/EN16931-UBL-validation-preprocessed.sch', includes: {} },
 	'en16931-cii': { main: 'en16931/EN16931-CII-validation-preprocessed.sch', includes: {} },
 	'xrechnung-ubl': {
@@ -26,6 +38,7 @@ const FILES: Record<RuleSetId, { main: string; includes: Record<string, string> 
 export const loadRulesFromDisk: Sources['rules'] = async (id) => ({
 	main: file(FILES[id].main),
 	includes: Object.fromEntries(Object.entries(FILES[id].includes).map(([href, path]) => [href, file(path)])),
+	documents: Object.fromEntries(Object.entries(FILES[id].documents ?? {}).map(([href, path]) => [href, file(path)])),
 })
 
 function schemaFiles(folder: string, prefix = ''): SchemaFiles {

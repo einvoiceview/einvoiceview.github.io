@@ -131,13 +131,14 @@ async function checkInvoice(shown: string, entry: LoadedEntry): Promise<void> {
 	const started = performance.now()
 	const report = await validateDocument(entry.xml.document, entry.detection, entry.bytes, sourcesFromDisk)
 	process.stderr.write(`${((performance.now() - started) / 1000).toFixed(1)} s\n`)
-	if (report.schema === null) return
-	const schemaErrors = report.schema.findings.length
+	if (report.schemas.length === 0) return
+	const broken = report.schemas.find((schema) => schema.findings.length > 0)
+	const schemaErrors = broken?.findings.length ?? 0
 	const ruleErrors = new Set(report.findings.filter((finding) => finding.severity === 'fatal').map((finding) => finding.id))
 	const verdict =
 		schemaErrors > 0 ? 'breaks the schema' : ruleErrors.size > 0 ? 'valid against the schema, breaks rules' : 'valid against the schema, no rule broken'
-	count(`checked (${report.schema.title}; ${report.ruleSets.map((set) => set.title).join(' + ')}): ${verdict}`)
-	if (schemaErrors > 0) note('breaks the schema', `${shown}: line ${report.schema.findings[0]!.line}: ${report.schema.findings[0]!.message.slice(0, 170)}`)
+	count(`checked (${report.schemas.map((schema) => schema.title).join(' + ')}; ${report.ruleSets.map((set) => set.title).join(' + ')}): ${verdict}`)
+	if (broken) note('breaks the schema', `${shown}: ${broken.title}, line ${broken.findings[0]!.line}: ${broken.findings[0]!.message.slice(0, 170)}`)
 	else if (ruleErrors.size > 0) note('breaks rules', `${shown}: ${[...ruleErrors].slice(0, 8).join(', ')}`)
 	if (report.unevaluated.length > 0) note('rules that could not be evaluated', `${shown}: ${[...new Set(report.unevaluated.map((entry) => entry.id))].slice(0, 6).join(', ')}`)
 }

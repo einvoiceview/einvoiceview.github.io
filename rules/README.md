@@ -26,6 +26,27 @@ functions taken over from Peppol BIS Billing.
 - Version: 2.6.0, for XRechnung 3.0.2
 - License: Apache License 2.0, see [xrechnung/LICENSE](xrechnung/LICENSE)
 
+## factur-x
+
+The rules of ZUGFeRD 2 and Factur-X, the German and French name of one specification for invoices
+in CII, usually embedded in a PDF. There is one rule file for each profile: MINIMUM, BASIC WL,
+BASIC, EN 16931 and EXTENDED. Beside each stands the file with the code lists its rules look
+values up in (`..._codedb.xml`). The files for BASIC, EN 16931 and EXTENDED repeat rules of
+EN 16931 under the numbers the standard gives them.
+
+- Source: the package "ZUGFeRD 2.6.0" of the Forum elektronische Rechnung Deutschland (FeRD),
+  <https://www.ferd-net.de/standards/paket-downloads/index.html>, folder `Schema`. The files here
+  were taken from the copy of that package in <https://github.com/phax/phive-rules>, commit
+  `119795c` of 23.12.2026, file `phive-rules-zugferd/docs/2.6/ZUGFeRD_2.6.0_EN.zip`
+- Version: Factur-X 1.10.0, which is ZUGFeRD 2.6.0, released 08.12.2026, in effect from 04.01.2027
+- License: Apache License 2.0, see [factur-x/LICENSE](factur-x/LICENSE). The specification in the
+  package (`0_FACTUR-X_1.10.0_EN.pdf`, page 4) says of itself and its appendices: "This document
+  is copyright free, on an "AS IS" basis, subject to the above-mentioned limitations, and falls
+  under Apache 2.0 license terms available at https://www.apache.org/licenses/LICENSE-2.0."
+
+A ZUGFeRD or Factur-X invoice does not say which version of the specification it was made for. The
+viewer measures every one against this version.
+
 ## kosit-validator-configuration
 
 The scenario file of the configuration that the KoSIT publishes for its validator, for XRechnung.
@@ -61,9 +82,16 @@ files.
   lists. Copyright UN/CEFACT 2016. The notice under which they may be copied stands at the head of
   each file.
 
+- `schemas/facturx-minimum`, `facturx-basicwl`, `facturx-basic`, `facturx-en16931` and
+  `facturx-extended`: the schema of each profile of ZUGFeRD 2 and Factur-X, from the same package
+  and under the same license as the rules in `factur-x` above. Each is the Cross Industry Invoice
+  cut down to what the profile uses.
+
 ## Updating
 
 Replace the files with the new release, change the versions in this file and in
 `src/core/validation/rule-sets.ts` (rule sets, and `LEVEL_CONFIGURATION` for the validator
-configuration), then run `npm run check` and `npm run reference` (see the main README). A rule update can bring an expression or a helper function that the evaluator does not
+configuration, `FACTURX_VERSION` for ZUGFeRD and Factur-X, whose schema file names in
+`src/core/validation/schema.ts` carry the version too), then run `npm run check` and
+`npm run reference` (see the main README). A rule update can bring an expression or a helper function that the evaluator does not
 handle yet; the reference run is what shows it.

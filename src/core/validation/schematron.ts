@@ -10,6 +10,7 @@
 // as data and its expressions are evaluated one by one (evaluate.ts).
 
 import { engine } from './engine.ts'
+import { keepDocument, LOOKUP_NAMESPACE, LOOKUP_PREFIX, registerLookups, useGivenDocuments } from './lookups.ts'
 import { EXACT_NAMESPACE, EXACT_PREFIX, registerHelpers, repairDecimals, repairNumbers } from './repairs.ts'
 import {
 	evaluateRootPathsOnce,
@@ -151,14 +152,14 @@ function functionBody(nodes: Element[], inline: (expression: string) => string):
 	return bindings.length > 0 ? `${bindings.join(' ')} return ${result}` : result
 }
 
-function message(check: Element): MessagePart[] {
+function message(check: Element, expression: (text: string) => string): MessagePart[] {
 	const parts: MessagePart[] = []
 	for (const node of Array.from(check.childNodes)) {
 		if (node.nodeType === 3 || node.nodeType === 4) {
 			parts.push(node.textContent ?? '')
 		} else if (node.nodeType === 1) {
 			const element = node as Element
-			if (element.localName === 'value-of') parts.push({ select: repairNumbers(element.getAttribute('select') ?? '') })
+			if (element.localName === 'value-of') parts.push({ select: expression(element.getAttribute('select') ?? '') })
 			else if (element.localName === 'name') parts.push({ name: true })
 			else parts.push(element.textContent ?? '')
 		}
@@ -173,10 +174,15 @@ const registeredModules = new Set<string>()
  *                  so that two rule sets with functions of the same name do not collide.
  * @param text      The Schematron file.
  * @param includes  The files it includes, by the address the include gives.
+ * @param documents The files its rules look values up in, by the address the rules give (lookups.ts).
  */
-export function compileRules(id: string, text: string, includes: Record<string, string> = {}): CompiledRules {
+export function compileRules(id: string, text: string, includes: Record<string, string> = {}, documents: Record<string, string> = {}): CompiledRules {
 	registerHelpers()
 	registerOnce()
+	registerLookups()
+	for (const [address, content] of Object.entries(documents)) keepDocument(id, address, content)
+	// an expression of a rule as it is kept: with its lookups in other files and its numbers repaired
+	const expression = (written: string): string => repairNumbers(useGivenDocuments(written, id, (address) => Object.hasOwn(documents, address)))
 	const schema = new DOMParser().parseFromString(text, 'application/xml')
 	if (schema.documentElement.namespaceURI !== SCHEMATRON) throw new Error(`Rule set ${id} is not a Schematron file`)
 
@@ -194,6 +200,7 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 		fn: 'http://www.w3.org/2005/xpath-functions',
 		[EXACT_PREFIX]: EXACT_NAMESPACE,
 		[ONCE_PREFIX]: ONCE_NAMESPACE,
+		[LOOKUP_PREFIX]: LOOKUP_NAMESPACE,
 	}
 	for (const declaration of Array.from(schema.getElementsByTagNameNS(SCHEMATRON, 'ns'))) {
 		namespaces[declaration.getAttribute('prefix') ?? ''] = declaration.getAttribute('uri') ?? ''
@@ -202,7 +209,7 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 	const variables = (parent: Element): Variable[] =>
 		schematronChildren(parent, 'let').map((variable) => ({
 			name: variable.getAttribute('name') ?? '',
-			value: repairNumbers(variable.getAttribute('value') ?? ''),
+			value: expression(variable.getAttribute('value') ?? ''),
 		}))
 
 	const patternElements = Array.from(schema.getElementsByTagNameNS(SCHEMATRON, 'pattern'))
@@ -262,7 +269,7 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 	const patterns: Pattern[] = patternElements.map((pattern) => ({
 		id: pattern.getAttribute('id') ?? '',
 		rules: schematronChildren(pattern, 'rule').map((rule) => ({
-			selections: contextToSelections(rule.getAttribute('context') ?? '').map(repairNumbers),
+			selections: contextToSelections(rule.getAttribute('context') ?? '').map(expression),
 			variables: variables(rule),
 			checks: [...schematronChildren(rule, 'assert'), ...schematronChildren(rule, 'report')].map((check) => {
 				checkCount++
@@ -270,9 +277,9 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 				return {
 					id: check.getAttribute('id') ?? '',
 					severity: flag === 'warning' || flag === 'information' ? flag : 'fatal',
-					test: repairNumbers(check.getAttribute('test') ?? ''),
+					test: expression(check.getAttribute('test') ?? ''),
 					report: check.localName === 'report',
-					message: message(check),
+					message: message(check, expression),
 				}
 			}),
 		})),

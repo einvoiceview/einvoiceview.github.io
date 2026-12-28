@@ -21,7 +21,10 @@ export interface SchemaFinding {
 /** The files of a schema set by their path inside it, as text. */
 export type SchemaFiles = Record<string, string>
 
-// Which file of a set describes which root element.
+// Which file of a set describes which root element. The schema of a ZUGFeRD and Factur-X profile
+// is named after the profile as the package names it.
+const profile = (name: string): Record<string, string> => ({ CrossIndustryInvoice: `Factur-X_1.10.0_${name}.xsd` })
+
 const ENTRIES: Record<SchemaId, Record<string, string>> = {
 	'ubl-2.1': {
 		Invoice: 'maindoc/UBL-Invoice-2.1.xsd',
@@ -30,6 +33,11 @@ const ENTRIES: Record<SchemaId, Record<string, string>> = {
 	'cii-d16b': {
 		CrossIndustryInvoice: 'CrossIndustryInvoice_100pD16B.xsd',
 	},
+	'facturx-minimum': profile('MINIMUM'),
+	'facturx-basicwl': profile('BASICWL'),
+	'facturx-basic': profile('BASIC'),
+	'facturx-en16931': profile('EN16931'),
+	'facturx-extended': profile('EXTENDED'),
 }
 
 // The library writes element names with their full namespace. Readers know these by prefix.

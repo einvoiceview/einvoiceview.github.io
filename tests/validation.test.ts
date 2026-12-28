@@ -8,14 +8,16 @@ import { engine } from '../src/core/validation/engine.ts'
 import { describeLocation, validate } from '../src/core/validation/evaluate.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
 import { readConfiguration, scenarioOf } from '../src/core/validation/levels.ts'
+import { useGivenDocuments } from '../src/core/validation/lookups.ts'
 import { exactly, exactSum, repairNumbers } from '../src/core/validation/repairs.ts'
-import { applicableRuleSets, applicableSchema } from '../src/core/validation/rule-sets.ts'
+import { applicableRuleSets, applicableSchemas } from '../src/core/validation/rule-sets.ts'
 import { compileRules, contextToSelections, prepare } from '../src/core/validation/schematron.ts'
 import { parseXml } from '../src/core/xml.ts'
 import { groupFindings, summarize } from '../src/view/validation-view.ts'
 import { loadLevelsFromDisk, loadRulesFromDisk, sourcesFromDisk } from '../tools/node-rules.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from './helpers/invoices.ts'
-import { ciiInvoice, ublOrder } from './helpers/samples.ts'
+import { basicInvoice, basicWlInvoice, en16931Invoice, extendedInvoice, minimumInvoice } from './helpers/profiles.ts'
+import { ciiInvoice, crossIndustryOrder, ublInvoice, ublOrder, zugferd1Invoice } from './helpers/samples.ts'
 
 function parse(text: string): Document {
 	const parsed = parseXml(new TextEncoder().encode(text))
@@ -459,9 +461,23 @@ describe('applicableRuleSets', () => {
 	const cii = (specification: string) => applicableRuleSets(of(ciiInvoice(specification)))
 
 	it('applies EN 16931 to the standard itself and to what is built on it as compliant', () => {
-		expect(cii('urn:cen.eu:en16931:2017')).toEqual(['en16931-cii'])
-		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic')).toEqual(['en16931-cii'])
 		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0')).toEqual(['en16931-cii'])
+		expect(applicableRuleSets(of(ublInvoice('urn:cen.eu:en16931:2017')))).toEqual(['en16931-ubl'])
+	})
+
+	it('adds the rules of the ZUGFeRD and Factur-X profile, under its identifier of today or the older one', () => {
+		// the plain standard in CII is the profile EN 16931, and BASIC is built on the standard
+		expect(cii('urn:cen.eu:en16931:2017')).toEqual(['en16931-cii', 'facturx-en16931'])
+		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic')).toEqual(['en16931-cii', 'facturx-basic'])
+		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic')).toEqual(['en16931-cii', 'facturx-basic'])
+		// the profiles outside the standard have their own rules only
+		expect(cii('urn:factur-x.eu:1p0:minimum')).toEqual(['facturx-minimum'])
+		expect(cii('urn:zugferd.de:2p0:minimum')).toEqual(['facturx-minimum'])
+		expect(cii('urn:factur-x.eu:1p0:basicwl')).toEqual(['facturx-basicwl'])
+		expect(cii('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')).toEqual(['facturx-extended'])
+		expect(cii('urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended')).toEqual(['facturx-extended'])
+		// written in another case it is still that profile; its rules then object to the spelling
+		expect(cii('URN:FACTUR-X.EU:1P0:MINIMUM')).toEqual(['facturx-minimum'])
 	})
 
 	it('adds the XRechnung rules for XRechnung 3.0, with or without its extension', () => {
@@ -472,12 +488,12 @@ describe('applicableRuleSets', () => {
 		expect(applicableRuleSets(of(pairedUblInvoice))).toEqual(['en16931-ubl', 'xrechnung-ubl'])
 	})
 
-	it('has no rules for other versions, for profiles outside the standard and for other documents', () => {
+	it('has no rules for other versions, for ZUGFeRD 1, for an unknown profile and for other documents', () => {
 		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.3')).toEqual(['en16931-cii'])
-		expect(cii('urn:factur-x.eu:1p0:minimum')).toEqual([])
-		expect(cii('urn:factur-x.eu:1p0:basicwl')).toEqual([])
-		expect(cii('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')).toEqual([])
 		expect(cii('urn:cen.eu:en16931:2026')).toEqual([])
+		expect(cii('urn:factur-x.eu:1p0:premium')).toEqual([])
+		expect(applicableRuleSets(of(zugferd1Invoice()))).toEqual([])
+		expect(applicableRuleSets(of(crossIndustryOrder()))).toEqual([])
 		expect(applicableRuleSets(of(ublOrder()))).toEqual([])
 	})
 })
@@ -537,7 +553,7 @@ describe('the published rules', { timeout: 120_000 }, () => {
 
 	it('give no report for a document they do not apply to', async () => {
 		const report = await run(ublOrder())
-		expect(report).toEqual({ schema: null, ruleSets: [], findings: [], unevaluated: [], levels: null })
+		expect(report).toEqual({ schemas: [], ruleSets: [], findings: [], unevaluated: [], levels: null })
 	})
 })
 
@@ -641,7 +657,7 @@ describe('the XML schema check', { timeout: 120_000 }, () => {
 	const run = async (text: string) => {
 		const document = parse(text)
 		const report = await validateDocument(document, detect(document), new TextEncoder().encode(text), sourcesFromDisk)
-		return report.schema
+		return report.schemas[0]
 	}
 
 	it('finds the invented invoice valid in UBL and in CII', async () => {
@@ -673,12 +689,153 @@ describe('the XML schema check', { timeout: 120_000 }, () => {
 		expect(schema?.findings[0]?.message).not.toContain('urn:')
 	})
 
-	it('goes with the rules: no schema where no rules apply', () => {
-		const of = (text: string) => applicableSchema(detect(parse(text)))
-		expect(of(pairedUblInvoice)).toBe('ubl-2.1')
-		expect(of(ciiInvoice('urn:cen.eu:en16931:2017'))).toBe('cii-d16b')
-		expect(of(ciiInvoice('urn:factur-x.eu:1p0:minimum'))).toBeNull()
-		expect(of(ublOrder())).toBeNull()
+	it('goes with the rules: the schema of the standard, that of the ZUGFeRD profile, both or none', () => {
+		const of = (text: string) => applicableSchemas(detect(parse(text)))
+		expect(of(pairedUblInvoice)).toEqual(['ubl-2.1'])
+		expect(of(pairedCiiInvoice)).toEqual(['cii-d16b'])
+		expect(of(ciiInvoice('urn:cen.eu:en16931:2017'))).toEqual(['cii-d16b', 'facturx-en16931'])
+		expect(of(ciiInvoice('urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic'))).toEqual(['cii-d16b', 'facturx-basic'])
+		expect(of(ciiInvoice('urn:factur-x.eu:1p0:minimum'))).toEqual(['facturx-minimum'])
+		expect(of(ciiInvoice('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended'))).toEqual(['facturx-extended'])
+		expect(of(ublOrder())).toEqual([])
+	})
+})
+
+// The rules of ZUGFeRD and Factur-X keep their code lists in a file beside them and look values
+// up there with document(), which the engine does not have (lookups.ts).
+const LOOKUP_RULES = `<?xml version="1.0" encoding="UTF-8"?>
+<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+	<ns prefix="t" uri="urn:test"/>
+	<pattern>
+		<rule context="/t:list/t:item">
+			<let name="code" value="."/>
+			<let name="unit" value="@unit"/>
+			<assert id="L-1" test="string-length($code)=0 or document('codes.xml')/codedb/cl[@id=2]/enumeration[@value=$code]">Value <value-of select="$code"/> is not allowed.</assert>
+			<assert id="L-2" test="string-length($unit)=0 or document('codes.xml')/codedb/cl[@id=7]/enumeration[@value=$unit]">Unit not allowed.</assert>
+			<assert id="L-3" test="count(document('codes.xml')/codedb/cl[@id=2]/enumeration[@value=$code]) &lt; 2">Listed twice.</assert>
+			<assert id="L-4" test="string-length($code)=0 or document('codes.xml')/codedb/cl[@id='02']/enumeration[@value=$code]">No list has the number 02 as text.</assert>
+		</rule>
+	</pattern>
+</schema>`
+
+const LOOKUP_CODES = `<codedb>
+	<cl id="1"><enumeration value="XXX"/></cl>
+	<cl id="2"><enumeration value="EUR"/><enumeration value="USD"/><enumeration value="USD"/></cl>
+	<cl id="7"><enumeration value="C62"/></cl>
+</codedb>`
+
+describe('values looked up in a file beside the rules', () => {
+	const lookup = "document('codes.xml')/codedb/cl[@id=2]/enumeration[@value=$code]"
+
+	it('finds a value in the list the rule names, and only there', async () => {
+		const rules = compileRules('lookups', LOOKUP_RULES, {}, { 'codes.xml': LOOKUP_CODES })
+		const document = parse(`<list ${NS}><item unit="C62">EUR</item><item>XXX</item><item unit="Stk">USD</item><item/></list>`)
+		const result = await validate(rules, document)
+		expect(result.unevaluated).toEqual([])
+		expect(result.findings.map((finding) => `${finding.id} ${finding.location}`)).toEqual([
+			// "@id=2" compares numbers, "@id='02'" text: no list is written that way
+			'L-4 /list/item[1]',
+			// XXX is in list 1, not in list 2
+			'L-1 /list/item[2]',
+			'L-4 /list/item[2]',
+			'L-2 /list/item[3]',
+			// counted as a path, where the list is not asked as a table
+			'L-3 /list/item[3]',
+			'L-4 /list/item[3]',
+		])
+		expect(result.findings[1]?.message).toBe('Value XXX is not allowed.')
+	})
+
+	it('asks a table where the lookup is one side of "or", and walks the file anywhere else', () => {
+		const given = (): boolean => true
+		expect(useGivenDocuments(`string-length($code)=0 or ${lookup}`, 'set', given)).toBe(
+			"string-length($code)=0 or eivlookup:listed('set/codes.xml', 'codedb', 'cl', 'id', '#2', 'enumeration', 'value', $code)",
+		)
+		expect(useGivenDocuments(`count(${lookup}) = 1`, 'set', given)).toBe(
+			"count(eivlookup:document('set/codes.xml')/codedb/cl[@id=2]/enumeration[@value=$code]) = 1",
+		)
+		expect(useGivenDocuments(`${lookup}/@name = 'Euro'`, 'set', given)).toBe(
+			"eivlookup:document('set/codes.xml')/codedb/cl[@id=2]/enumeration[@value=$code]/@name = 'Euro'",
+		)
+		expect(useGivenDocuments('count(cac:DocumentReference) = 1', 'set', given)).toBe('count(cac:DocumentReference) = 1')
+	})
+
+	it('refuses a file that was not given and a call it cannot follow', () => {
+		expect(() => compileRules('lookups-without', LOOKUP_RULES)).toThrow('Rule set lookups-without looks values up in codes.xml, which was not given')
+		expect(() => useGivenDocuments('document($address)/codedb', 'set', () => true)).toThrow('in a way that is not supported')
+	})
+})
+
+// These run the rule files and schemas of ZUGFeRD and Factur-X in /rules on invented invoices.
+describe('the rules of the ZUGFeRD and Factur-X profiles', { timeout: 120_000 }, () => {
+	const run = async (text: string) => {
+		const document = parse(text)
+		const report = await validateDocument(document, detect(document), new TextEncoder().encode(text), sourcesFromDisk)
+		return {
+			schemas: report.schemas.map((schema) => `${schema.id}: ${schema.findings.length}`),
+			sets: report.ruleSets.map((set) => `${set.id}: ${set.checks}`),
+			findings: report.findings.map((finding) => `${finding.severity} ${finding.id} (${finding.ruleSet})`),
+			messages: report.findings.map((finding) => finding.message),
+			schemaMessages: report.schemas.flatMap((schema) => schema.findings.map((finding) => `${schema.id} line ${finding.line}: ${finding.message}`)),
+			unevaluated: report.unevaluated.length,
+		}
+	}
+	const sample = en16931Invoice
+	const extended = extendedInvoice
+
+	it('find nothing in an invented invoice of each profile', async () => {
+		const clean = { findings: [], messages: [], schemaMessages: [], unevaluated: 0 }
+		expect(await run(minimumInvoice)).toEqual({ ...clean, schemas: ['facturx-minimum: 0'], sets: ['facturx-minimum: 67'] })
+		expect(await run(basicWlInvoice)).toEqual({ ...clean, schemas: ['facturx-basicwl: 0'], sets: ['facturx-basicwl: 337'] })
+		expect(await run(basicInvoice)).toEqual({
+			...clean,
+			schemas: ['cii-d16b: 0', 'facturx-basic: 0'],
+			sets: ['en16931-cii: 810', 'facturx-basic: 473'],
+		})
+		expect(await run(sample)).toEqual({
+			...clean,
+			schemas: ['cii-d16b: 0', 'facturx-en16931: 0'],
+			sets: ['en16931-cii: 810', 'facturx-en16931: 629'],
+		})
+		expect(await run(extended)).toEqual({ ...clean, schemas: ['facturx-extended: 0'], sets: ['facturx-extended: 1554'] })
+		// the identifier ZUGFeRD 2.0 gave the profile
+		expect((await run(extended.replace('urn:factur-x.eu:1p0:extended', 'urn:zugferd.de:2p0:extended'))).findings).toEqual([])
+	})
+
+	it('look a code up in the code list of the profile', async () => {
+		const report = await run(minimumInvoice.replace('<ram:InvoiceCurrencyCode>EUR', '<ram:InvoiceCurrencyCode>EUX'))
+		expect(report.unevaluated).toBe(0)
+		expect(report.messages[0]).toBe("Value of 'ram:InvoiceCurrencyCode' is not allowed.")
+		expect(report.findings[0]).toMatch(/^fatal FX-SCH-A-\d+ \(facturx-minimum\)$/)
+		const unit = await run(basicInvoice.replace('unitCode="HUR"', 'unitCode="Std"'))
+		// the standard and the profile each have a rule of their own about the unit
+		expect(unit.findings).toEqual(['fatal BR-CL-23 (en16931-cii)', expect.stringMatching(/^fatal FX-SCH-A-\d+ \(facturx-basic\)$/)])
+		expect(unit.messages[1]).toBe("Value of '@unitCode' is not allowed.")
+	})
+
+	it('measure against the schema of the profile, which is narrower than that of the syntax', async () => {
+		// a postcode is part of BASIC WL and of the Cross Industry Invoice, not of MINIMUM
+		const report = await run(minimumInvoice.replace('<ram:CountryID>DE</ram:CountryID>', '<ram:PostcodeCode>12345</ram:PostcodeCode><ram:CountryID>DE</ram:CountryID>'))
+		expect(report.schemaMessages).toEqual(["facturx-minimum line 15: Element 'ram:PostcodeCode': This element is not expected. Expected is ( ram:CountryID )."])
+	})
+
+	it('report once what the standard and the profile both say about the same place', async () => {
+		const report = await run(basicInvoice.replace('<ram:LineTotalAmount>190.00</ram:LineTotalAmount>', ''))
+		// BR-12, BR-CO-10 and BR-CO-13 are in both rule files
+		expect(report.findings).toEqual([
+			'fatal BR-12 (en16931-cii)',
+			'fatal BR-CO-10 (en16931-cii)',
+			'fatal BR-CO-13 (en16931-cii)',
+			expect.stringMatching(/^fatal FX-SCH-A-\d+ \(facturx-basic\)$/),
+		])
+		expect(report.messages[3]).toBe("Element 'ram:LineTotalAmount' must occur exactly 1 times.")
+		// the sum of the lines may be left out of a Cross Industry Invoice, not out of the profile
+		expect(report.schemas).toEqual(['cii-d16b: 0', 'facturx-basic: 1'])
+	})
+
+	it('check the amounts of an EXTENDED invoice with the rules that profile has for them', async () => {
+		const report = await run(extended.replace('<ram:GrandTotalAmount>226.10', '<ram:GrandTotalAmount>227.10'))
+		expect(report.findings).toEqual(['fatal BR-FXEXT-CO-15 (facturx-extended)', 'fatal BR-FXEXT-CO-16 (facturx-extended)'])
 	})
 })
 
