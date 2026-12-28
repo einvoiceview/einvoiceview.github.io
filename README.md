@@ -41,13 +41,18 @@ What it does today:
 - looks at what can be checked about a single detail of an invoice on its own: the check digits of
   IBAN and Leitweg-ID, the form of the VAT identification numbers of EU member states, and dates
   that contradict each other
+- shows the cash discount an XRechnung codes into its payment terms in words, with the amount it
+  comes to
+- shows a QR code for an invoice that can be paid by SEPA credit transfer, in the form banking apps
+  read (EPC069-12), made in the browser
 - shows any XML document as an outline of labelled values and as formatted XML
 - offers three invented sample invoices for a visitor without a file at hand: an XRechnung, a
   ZUGFeRD PDF and an invoice with errors
 
 The rule files and the schemas are in [rules](rules), unchanged, each under the license or notice
 of its publisher. The schema check is done by libxml2, compiled to WebAssembly
-([libxml2-wasm](https://github.com/jameslan/libxml2-wasm)).
+([libxml2-wasm](https://github.com/jameslan/libxml2-wasm)). The QR code is encoded by
+[uqr](https://github.com/unjs/uqr).
 
 The interface is in German (`/`) and English (`/en/`).
 

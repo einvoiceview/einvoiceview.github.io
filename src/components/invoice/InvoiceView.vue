@@ -11,6 +11,7 @@ import AttachmentList from './AttachmentList.vue'
 import FieldList from './FieldList.vue'
 import LineTable from './LineTable.vue'
 import PartyBlock from './PartyBlock.vue'
+import PaymentCode from './PaymentCode.vue'
 import SumTables from './SumTables.vue'
 import TermBadge from './TermBadge.vue'
 
@@ -19,6 +20,8 @@ import TermBadge from './TermBadge.vue'
 const props = defineProps<{
 	invoice: Invoice
 	detection: Detection
+	/** The invoice is one of the viewer's samples, for which no payment code is shown. */
+	sample: boolean
 }>()
 
 const l = invoiceTexts.labels
@@ -81,6 +84,7 @@ const deliveryFields = computed(() => presenter.deliveryFields(props.invoice))
 			<h4>{{ l.payment }}<TermBadge term="BG-16" /></h4>
 			<FieldList :fields="paymentFields" />
 			<PartyBlock v-if="invoice.payee" :title="l.payee" :party="invoice.payee" role="payee" />
+			<PaymentCode :invoice="invoice" :sample="sample" />
 		</section>
 
 		<section v-if="deliveryFields.length > 0" class="doc-section">

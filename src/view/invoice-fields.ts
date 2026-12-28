@@ -5,6 +5,7 @@
 // which name, and which business term of EN 16931 (BT or BG number) each of them is. The Vue
 // components only lay these lists out. Fields without a value are left out.
 
+import { readCashDiscount } from '../core/invoice/skonto.ts'
 import type { Invoice, Party } from '../core/invoice/model.ts'
 import type { Format } from './formatting.ts'
 import type { InvoiceTexts } from './invoice-texts.ts'
@@ -198,7 +199,20 @@ export function createPresenter(texts: InvoiceTexts, format: Format): InvoicePre
 				'BT-81',
 				[meansName, payment.meansText === meansName ? null : payment.meansText].filter(Boolean).join(', '),
 			)
-			add(fields, 'paymentTerms', 'BT-20', payment.terms)
+			// cash discount is written into the payment terms in a coded form: shown in words, with what it comes to
+			const { offers, text } = readCashDiscount(payment.terms, invoice.totals.due)
+			const money = (value: string | null): string | null => (value === null ? null : format.amount({ value, currency: invoice.currency }))
+			add(fields, 'paymentTerms', 'BT-20', text)
+			for (const offer of offers) {
+				const words = texts.cashDiscount({
+					percent: format.percent(offer.percent),
+					days: offer.days,
+					base: money(offer.base),
+					discount: money(offer.discount),
+					payable: money(offer.payable),
+				})
+				add(fields, 'cashDiscount', 'BT-20', words)
+			}
 			add(fields, 'remittance', 'BT-83', payment.remittance)
 			for (const transfer of payment.creditTransfers) {
 				add(fields, 'account', 'BT-84', transfer.account)

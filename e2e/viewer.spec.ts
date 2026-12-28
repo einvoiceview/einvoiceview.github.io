@@ -3,6 +3,7 @@
 
 import { Buffer } from 'node:buffer'
 import { expect, test, type Page } from '@playwright/test'
+import jsQR from 'jsqr'
 import { buildPdf } from '../tests/helpers/pdf.ts'
 import { catalogue, despatchAdvice, orderResponse } from '../tests/helpers/family.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from '../tests/helpers/invoices.ts'
@@ -286,6 +287,64 @@ test('the viewer recalculates an invoice itself and finds cents the rules let pa
 	expect(problems).toEqual([])
 })
 
+test('an invoice that can be paid by credit transfer shows a QR code a banking app reads', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('rechnung.xml', pairedUblInvoice))
+	const code = page.locator('.pay-code')
+	await expect(code.locator('svg')).toBeVisible()
+	// beside the code stands what it holds, to compare with what the app shows
+	await expect(code.locator('dd')).toHaveText(['Beispiel Lieferant GmbH', 'DE02 1203 0000 0000 2020 51', 'BYLADEM1001', '226,10 €', 'R-2026-0815'])
+	await expect(code).toContainText('Prüfen Sie die Angaben in Ihrer App, bevor Sie die Zahlung freigeben.')
+
+	// the code as it is drawn on the page, read by a decoder: it says what the guidelines of the payments council ask for
+	const size = Number((await code.locator('svg').getAttribute('viewBox'))!.split(' ')[2])
+	const drawn = (await code.locator('path').getAttribute('d'))!
+	const scale = 4
+	const side = size * scale
+	const pixels = new Uint8ClampedArray(side * side * 4).fill(255)
+	for (const [, x, y] of drawn.matchAll(/M(\d+),(\d+)h1v1h-1z/g)) {
+		for (let dy = 0; dy < scale; dy++) {
+			for (let dx = 0; dx < scale; dx++) pixels.set([0, 0, 0, 255], ((Number(y) * scale + dy) * side + Number(x) * scale + dx) * 4)
+		}
+	}
+	const read = jsQR(pixels, side, side)
+	expect(read).not.toBeNull()
+	expect(new TextDecoder().decode(new Uint8Array(read!.binaryData)).split('\n')).toEqual([
+		'BCD',
+		'002',
+		'1',
+		'SCT',
+		'BYLADEM1001',
+		'Beispiel Lieferant GmbH',
+		'DE02120300000000202051',
+		'EUR226.10',
+		'',
+		'',
+		'R-2026-0815',
+	])
+	expect(read!.version).toBeLessThanOrEqual(13)
+
+	// on paper the code is left out: it is the viewer's, not the invoice's
+	await page.emulateMedia({ media: 'print' })
+	await expect(code).toBeHidden()
+	await page.emulateMedia({ media: 'screen' })
+
+	// an IBAN whose check digits do not fit gets no code
+	await page.locator('input[type=file]').setInputFiles(xmlFile('falsche-iban.xml', pairedUblInvoice.replace('DE02120300000000202051', 'DE02120300000000202052')))
+	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
+	await expect(page.locator('.pay-code')).toHaveCount(0)
+
+	// the viewer's own sample is not to be paid by anybody: it says so in place of the code
+	await page.locator('.drop').getByRole('button', { name: 'Andere Datei öffnen' }).waitFor()
+	await page.reload()
+	await page.locator('.drop-samples').getByRole('button', { name: 'XRechnung' }).click()
+	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
+	await expect(page.locator('.pay-code')).toHaveCount(0)
+	await expect(page.locator('.pay-code-sample')).toContainText('Für die Beispielrechnung zeigt er ihn nicht, damit niemand sie versehentlich bezahlt.')
+	expect(problems).toEqual([])
+})
+
 test('a visitor without a file can load three samples, and each is what its button says', async ({ page }) => {
 	const problems = watchProblems(page)
 	await page.goto('./')
@@ -297,6 +356,10 @@ test('a visitor without a file can load three samples, and each is what its butt
 	await expect(page.locator('.file-name')).toHaveText('beispiel-xrechnung.xml')
 	await expect(page.locator('.doc-type')).toHaveText('Rechnung')
 	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
+	// its cash discount, coded in the payment terms, stands there in words with what it comes to
+	await expect(page.locator('.doc')).toContainText('2 % bei Zahlung innerhalb von 14 Tagen: 4,52 € Abzug, zu zahlen 221,58 €')
+	await expect(page.locator('.doc')).toContainText('Zahlbar innerhalb von 30 Tagen.')
+	await expect(page.locator('.doc')).not.toContainText('#SKONTO#')
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.check-rules')).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
 	// the result says what it is worth

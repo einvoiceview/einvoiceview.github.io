@@ -915,6 +915,39 @@ summary:focus-visible {
 	color: var(--muted);
 }
 
+/* The QR code for paying an invoice, beside what it holds */
+.pay-code {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem 1.5rem;
+	align-items: flex-start;
+	margin-top: 1rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--border);
+}
+
+.pay-code svg {
+	flex: none;
+	width: 11rem;
+	height: 11rem;
+}
+
+.pay-code-text {
+	flex: 1;
+	min-width: 14rem;
+}
+
+.pay-code-text h5 {
+	margin: 0 0 0.3rem;
+	font-size: 1rem;
+}
+
+.pay-code-text p {
+	margin: 0 0 0.6rem;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
 /* The two parts of the check tab: the recalculation, and schema and rules */
 .check-title {
 	margin: 1.5rem 0 0.5rem;
@@ -995,6 +1028,7 @@ summary:focus-visible {
 	.doc-tools,
 	.intro,
 	.about,
+	.pay-code,
 	.entries,
 	.summary,
 	.file-name {

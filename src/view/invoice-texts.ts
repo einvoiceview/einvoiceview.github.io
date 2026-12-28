@@ -108,6 +108,7 @@ const de = {
 	payment: 'Zahlung',
 	paymentMeans: 'Zahlungsart',
 	paymentTerms: 'Zahlungsbedingungen',
+	cashDiscount: 'Skonto',
 	remittance: 'Verwendungszweck',
 	account: 'IBAN',
 	accountName: 'Kontoinhaber',
@@ -297,6 +298,7 @@ const en: Record<LabelKey, string> = {
 	payment: 'Payment',
 	paymentMeans: 'Means of payment',
 	paymentTerms: 'Payment terms',
+	cashDiscount: 'Cash discount',
 	remittance: 'Remittance information',
 	account: 'IBAN',
 	accountName: 'Account holder',
@@ -402,6 +404,13 @@ export interface InvoiceTexts extends FormatTexts {
 	lineStatusCodes: Record<string, string>
 	/** Said below a long list of which only the beginning is shown. */
 	linesShortened(shown: number, total: number): string
+	/**
+	 * An offer of cash discount in words. The values come formatted; `base`, `discount` and `payable`
+	 * are null where the invoice does not give them.
+	 */
+	cashDiscount(offer: { percent: string; days: string; base: string | null; discount: string | null; payable: string | null }): string
+	/** The QR code for paying an invoice by credit transfer, and what stands beside it. */
+	paymentCode: { title: string; lead: string; label: string; name: string; iban: string; bic: string; amount: string; reference: string; sample: string }
 }
 
 const deTexts: InvoiceTexts = {
@@ -516,6 +525,21 @@ const deTexts: InvoiceTexts = {
 		'42': 'Position bereits geliefert',
 	},
 	linesShortened: (shown, total) => `Die Anzeige endet nach ${shown} von ${total} Positionen.`,
+	cashDiscount: ({ percent, days, base, discount, payable }) =>
+		`${percent}${base === null ? '' : ` von ${base}`} bei Zahlung innerhalb von ${days} ${days === '1' ? 'Tag' : 'Tagen'}` +
+		(discount === null ? '' : `: ${discount} Abzug`) +
+		(payable === null ? '' : `, zu zahlen ${payable}`),
+	paymentCode: {
+		title: 'Überweisung per Banking-App',
+		lead: 'Der Code enthält Empfänger, IBAN, Betrag und Verwendungszweck aus dieser Rechnung, in der Form, die Banking-Apps für SEPA-Überweisungen lesen (EPC-QR-Code). Er ist in Ihrem Browser entstanden. Prüfen Sie die Angaben in Ihrer App, bevor Sie die Zahlung freigeben.',
+		label: 'QR-Code für die Überweisung',
+		name: 'Empfänger',
+		iban: 'IBAN',
+		bic: 'BIC',
+		amount: 'Betrag',
+		reference: 'Verwendungszweck',
+		sample: 'Zu einer Rechnung mit einem Betrag in Euro und einer IBAN, deren Prüfziffern stimmen, zeigt der Viewer hier einen QR-Code, mit dem eine Banking-App die Überweisung vorbereitet. Für die Beispielrechnung zeigt er ihn nicht, damit niemand sie versehentlich bezahlt.',
+	},
 	periodRange: (start, end) => `${start} bis ${end}`,
 	periodFrom: (start) => `ab ${start}`,
 	periodUntil: (end) => `bis ${end}`,
@@ -633,6 +657,21 @@ const enTexts: InvoiceTexts = {
 		'42': 'Line already delivered',
 	},
 	linesShortened: (shown, total) => `The display ends after ${shown} of ${total} lines.`,
+	cashDiscount: ({ percent, days, base, discount, payable }) =>
+		`${percent}${base === null ? '' : ` of ${base}`} for payment within ${days} ${days === '1' ? 'day' : 'days'}` +
+		(discount === null ? '' : `: ${discount} off`) +
+		(payable === null ? '' : `, ${payable} to pay`),
+	paymentCode: {
+		title: 'Credit transfer with a banking app',
+		lead: 'The code holds beneficiary, IBAN, amount and remittance information from this invoice, in the form banking apps read for SEPA credit transfers (EPC QR code). It was made in your browser. Check the details in your app before you confirm the payment.',
+		label: 'QR code for the credit transfer',
+		name: 'Beneficiary',
+		iban: 'IBAN',
+		bic: 'BIC',
+		amount: 'Amount',
+		reference: 'Remittance information',
+		sample: 'For an invoice with an amount in euro and an IBAN whose check digits fit, the viewer shows a QR code here with which a banking app prepares the credit transfer. For the sample invoice it does not, so that nobody pays it by mistake.',
+	},
 	periodRange: (start, end) => `${start} to ${end}`,
 	periodFrom: (start) => `from ${start}`,
 	periodUntil: (end) => `until ${end}`,

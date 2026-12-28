@@ -57,6 +57,12 @@ export function equal(a: Exact, b: Exact): boolean {
 	return a.numerator * b.denominator === b.numerator * a.denominator
 }
 
+/** Negative, zero or positive, as the first value is smaller than, equal to or larger than the second. */
+export function compare(a: Exact, b: Exact): number {
+	const difference = a.numerator * b.denominator - b.numerator * a.denominator
+	return difference < 0n ? -1 : difference > 0n ? 1 : 0
+}
+
 export function isZero(value: Exact): boolean {
 	return value.numerator === 0n
 }

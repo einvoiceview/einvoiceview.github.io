@@ -25,7 +25,7 @@ type State =
 	| { status: 'idle' }
 	| { status: 'loading'; name: string }
 	| { status: 'failed'; name: string; message: string }
-	| { status: 'loaded'; file: LoadedFile }
+	| { status: 'loaded'; file: LoadedFile; sample: boolean }
 
 // Shallow: a loaded file holds parsed XML documents, which Vue must not wrap.
 const state = shallowRef<State>({ status: 'idle' })
@@ -34,6 +34,8 @@ const view = ref<'document' | 'outline' | 'source' | 'check'>('outline')
 const dragging = ref(false)
 
 const file = computed(() => (state.value.status === 'loaded' ? state.value.file : null))
+// one of the viewer's own sample invoices, opened with a button
+const isSample = computed(() => state.value.status === 'loaded' && state.value.sample)
 const entry = computed<LoadedEntry | null>(() => file.value?.entries[selected.value] ?? null)
 
 // The check is offered for every invoice, whose amounts the viewer recalculates, for an order that
@@ -62,13 +64,13 @@ function describe(error: unknown): string {
 
 // Opens what `read` gives as the bytes of a file with this name. Returns whether it is the file
 // that is shown now: a file opened after it takes its place.
-async function show(name: string, read: () => Promise<Uint8Array>): Promise<boolean> {
+async function show(name: string, read: () => Promise<Uint8Array>, sample = false): Promise<boolean> {
 	const current = ++run
 	state.value = { status: 'loading', name }
 	try {
 		const loaded = await loadFile(name, await read(), loadPdfJs)
 		if (current !== run) return false
-		state.value = { status: 'loaded', file: loaded }
+		state.value = { status: 'loaded', file: loaded, sample }
 		select(loaded.preferred)
 		return true
 	} catch (error) {
@@ -84,7 +86,7 @@ async function open(input: File): Promise<void> {
 // A sample invoice is opened like a file the visitor chose. The one with faults is shown with
 // its check, which is what its button promises.
 async function openSample(id: SampleId): Promise<void> {
-	const shown = await show(t.samples[id].fileName, async () => (await import('./samples/index.ts')).loadSample(id))
+	const shown = await show(t.samples[id].fileName, async () => (await import('./samples/index.ts')).loadSample(id), true)
 	if (shown && id === 'faulty' && checkable.value) view.value = 'check'
 }
 
@@ -233,6 +235,7 @@ onBeforeUnmount(() => {
 					:key="`document-${selected}`"
 					:invoice="entry.invoice"
 					:detection="entry.detection"
+					:sample="isSample"
 				/>
 				<OrderView
 					v-else-if="view === 'document' && entry.order"

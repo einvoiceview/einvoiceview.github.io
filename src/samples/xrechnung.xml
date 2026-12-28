@@ -80,7 +80,8 @@
 			<cac:FinancialInstitutionBranch><cbc:ID>BYLADEM1001</cbc:ID></cac:FinancialInstitutionBranch>
 		</cac:PayeeFinancialAccount>
 	</cac:PaymentMeans>
-	<cac:PaymentTerms><cbc:Note>Zahlbar innerhalb von 30 Tagen ohne Abzug.</cbc:Note></cac:PaymentTerms>
+	<cac:PaymentTerms><cbc:Note>#SKONTO#TAGE=14#PROZENT=2.00#
+Zahlbar innerhalb von 30 Tagen.</cbc:Note></cac:PaymentTerms>
 	<cac:AllowanceCharge>
 		<cbc:ChargeIndicator>false</cbc:ChargeIndicator>
 		<cbc:AllowanceChargeReasonCode>95</cbc:AllowanceChargeReasonCode>
