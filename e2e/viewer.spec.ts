@@ -186,7 +186,7 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await expect(page.locator('.doc-type')).toHaveText('Bestellung')
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.recalculation .check-result')).toHaveText(/^Alle \d+ nachgerechneten Beträge stimmen\.$/)
-	await expect(page.locator('.validation .notice')).toHaveText('Für dieses Dokument hat der Viewer keine Regeln. Geprüft ist nur, was die Nachrechnung zeigt.')
+	await expect(page.locator('.validation .notice')).toHaveText(/^Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft[.] Der Viewer hat die Regeln von EN 16931 und XRechnung 3[.]0, aber nicht die für „.+“[.] Geprüft ist, was oben steht[.]$/)
 	await expect(page.locator('.plausibility')).toHaveCount(0)
 	await expect(page.locator('.check-rules')).toHaveCount(0)
 
@@ -282,7 +282,7 @@ test('the viewer recalculates an invoice itself and finds cents the rules let pa
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.recalculation .check-result')).toHaveText('Alle 5 nachgerechneten Beträge stimmen.')
 	await expect(page.locator('.recalculation .check-scope')).toContainText('was sich bei diesem Dokument für sich prüfen lässt')
-	await expect(page.locator('.validation .notice')).toHaveText('Für dieses Dokument hat der Viewer keine Regeln. Geprüft ist nur, was die Nachrechnung zeigt.')
+	await expect(page.locator('.validation .notice')).toHaveText('Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft. Der Viewer hat die Regeln von EN 16931 und XRechnung 3.0, aber nicht die für „ZUGFeRD 2 / Factur-X EXTENDED“. Geprüft ist, was oben steht.')
 	await expect(page.locator('.check-rules')).toHaveCount(0)
 	expect(problems).toEqual([])
 })

@@ -10,7 +10,7 @@ import { recalculate, scopeOf, scopeOfOrder } from '../core/invoice/recalculate.
 import type { Order } from '../core/order/model.ts'
 import type { ValidationReport } from '../core/validation/index.ts'
 import { applicableRuleSets } from '../core/validation/rule-sets.ts'
-import { t } from '../i18n.ts'
+import { kindLabel, t } from '../i18n.ts'
 import { format } from '../view/index.ts'
 import { describeRemarks } from '../view/plausibility-view.ts'
 import { describeDifferences } from '../view/recalculation-view.ts'
@@ -139,7 +139,7 @@ onMounted(async () => {
 
 		<h3 v-if="recalculation" class="check-title">{{ t.checkRulesTitle }}</h3>
 
-		<p v-if="!hasRules" class="notice">{{ t.checkNoRules }}</p>
+		<p v-if="!hasRules" class="notice">{{ t.checkNoRules(detection.profile ?? kindLabel(detection)) }}</p>
 
 		<p v-else-if="state.status === 'running'" class="status" role="status">{{ t.checkRunning }}</p>
 

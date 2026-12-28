@@ -23,7 +23,8 @@ export interface Messages {
 	print: string
 	checkDisclaimer: string
 	checkRulesTitle: string
-	checkNoRules: string
+	/** Said where the viewer has no schema and no rule files for a document. `profile` is what the document says it is. */
+	checkNoRules(profile: string): string
 	recalcTitle: string
 	recalcLead: Record<Scope, string>
 	recalcNothing: string
@@ -110,7 +111,10 @@ const de: Messages = {
 	print: 'Drucken',
 	checkDisclaimer: 'Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder rechtliche Beratung.',
 	checkRulesTitle: 'Schema und Regeln',
-	checkNoRules: 'Für dieses Dokument hat der Viewer keine Regeln. Geprüft ist nur, was die Nachrechnung zeigt.',
+	checkNoRules: (profile) =>
+		'Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft. Der Viewer hat die Regeln von EN 16931 und XRechnung 3.0, aber nicht die für „' +
+		profile +
+		'“. Geprüft ist, was oben steht.',
 	recalcTitle: 'Nachrechnung',
 	recalcLead: {
 		full: 'Der Viewer rechnet die Beträge selbst nach, unabhängig von den Regeln und auf den Cent: jede Position aus Menge und Preis, die Summen, die Umsatzsteuer je Satz und die Gesamtbeträge.',
@@ -261,7 +265,10 @@ const en: Messages = {
 	print: 'Print',
 	checkDisclaimer: 'The result is an aid without warranty and replaces no tax or legal advice.',
 	checkRulesTitle: 'Schema and rules',
-	checkNoRules: 'The viewer has no rules for this document. Only what the recalculation shows is checked.',
+	checkNoRules: (profile) =>
+		'This document is not checked against an XML schema or published rules. The viewer has the rules of EN 16931 and XRechnung 3.0, and not those for "' +
+		profile +
+		'". What is checked stands above.',
 	recalcTitle: 'Recalculation',
 	recalcLead: {
 		full: 'The viewer recalculates the amounts itself, apart from the rules and to the cent: every line from quantity and price, the sums, the VAT of each rate and the totals.',
