@@ -140,3 +140,84 @@ export function useGivenDocuments(expression: string, ruleSet: string, given: (a
 	if (OTHER_DOCUMENT_CALL.test(result)) throw new Error(`Rule set ${ruleSet} calls document() in a way that is not supported: ${expression}`)
 	return result
 }
+
+// The rules of Peppol write their code lists out, in a variable or on the spot, and ask whether
+// a code is among them:
+//
+//     <let name="clUNECERec20" value="tokenize('10 11 13 ...', '\s')"/>
+//     some $code in $clUNECERec20 satisfies $code = @unitCode
+//
+// Taken literally that cuts the list of two thousand units into its codes and walks them, anew
+// for every line of an order. Where the expression has exactly this shape, the list becomes a
+// table once, and the question is answered from it. The answer is the same: true when one of the
+// values asked for is a code of the list.
+
+/** The lists a rule set writes out, in the order they were met: the text of each, and its codes as a table. */
+const writtenLists = new Map<string, { texts: string[]; tables: Set<string>[] }>()
+
+// tokenize('A B C', '\s'), with nothing around it
+const WRITTEN_LIST = `tokenize\\(\\s*'((?:[^']|'')*)'\\s*,\\s*'\\\\s'\\s*\\)`
+const WRITTEN_LIST_ALONE = new RegExp(`^\\s*${WRITTEN_LIST}\\s*$`)
+
+/** The text between the quotes when an expression is a list written out and nothing else, or null. */
+export function writtenList(expression: string): string | null {
+	return WRITTEN_LIST_ALONE.exec(expression)?.[1] ?? null
+}
+
+// a value that is looked for in a list: an attribute, the text of the element, or either of them without the blanks around it
+const LOOKED_FOR = `(?:normalize-space\\(\\s*(?:text\\(\\)|\\.|@[\\w.-]+)?\\s*\\)|text\\(\\)|@[\\w.-]+|\\.)`
+
+// some $code in <list> satisfies $code = <value>, or the other way round, and then the end of
+// the expression or of the brackets around it: so the whole of what "satisfies" covers is here
+const AMONG = new RegExp(
+	`some\\s+\\$(${NAME})\\s+in\\s+(\\$${NAME}|${WRITTEN_LIST})\\s+satisfies\\s+` +
+		`(?:\\$\\1\\s*=\\s*(${LOOKED_FOR})|(${LOOKED_FOR})\\s*=\\s*\\$\\1)(?=\\s*(?:\\)|$))`,
+	'g',
+)
+
+/** What tokenize(text, '\s') gives: the pieces between single blanks, tabs and line ends. */
+function codes(text: string): string[] {
+	return text === '' ? [] : text.split(/[ \t\r\n]/)
+}
+
+/**
+ * Turns the question whether a value is in a list that is written out into a question to a table.
+ *
+ * @param lists  The lists the rule file keeps in variables, by the name of the variable: the text
+ *               between the quotes of each.
+ */
+export function useWrittenLists(expression: string, ruleSet: string, lists: Map<string, string>): string {
+	if (!expression.includes('satisfies')) return expression
+	return expression.replace(AMONG, (whole, _name: string, list: string, onTheSpot: string | undefined, valueAfter: string | undefined, valueBefore: string | undefined) => {
+		const text = onTheSpot ?? lists.get(list.slice(1))
+		if (text === undefined) return whole
+		let own = writtenLists.get(ruleSet)
+		if (!own) writtenLists.set(ruleSet, (own = { texts: [], tables: [] }))
+		let number = own.texts.indexOf(text)
+		if (number < 0) {
+			number = own.texts.push(text) - 1
+			// the literal as the rule file wrote it has its quotes doubled
+			own.tables.push(new Set(codes(text.replaceAll("''", "'"))))
+		}
+		return `${LOOKUP_PREFIX}:among(${quote(ruleSet)}, ${number}, ${valueAfter ?? valueBefore})`
+	})
+}
+
+let amongRegistered = false
+
+/** Makes the question to such a table known to the engine. Safe to call more than once. */
+export function registerWrittenLists(): void {
+	if (amongRegistered) return
+	amongRegistered = true
+	engine.registerCustomXPathFunction(
+		{ namespaceURI: LOOKUP_NAMESPACE, localName: 'among' },
+		// the values as text: that is how "$code = @unitCode" compares what a document holds
+		['xs:string', 'xs:integer', 'xs:string*'],
+		'xs:boolean',
+		(_context: unknown, ruleSet: string, number: number, values: string[]) => {
+			const table = writtenLists.get(ruleSet)?.tables[number]
+			if (!table) throw new Error(`The rule set ${ruleSet} has no written list with the number ${number}`)
+			return values.some((value) => table.has(value))
+		},
+	)
+}

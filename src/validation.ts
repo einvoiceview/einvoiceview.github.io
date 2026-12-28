@@ -21,7 +21,27 @@ const facturX = async (name: string, rules: Promise<{ default: string }>, codes:
 	documents: { [`FACTUR-X_${name}_codedb.xml`]: await text(codes) },
 })
 
+// one file holds a rule set of Peppol, of Order-X and of ZUGFeRD 1.0
+const single = async (rules: Promise<{ default: string }>): Promise<RuleSource> => ({ main: await text(rules), includes: {} })
+
 const SOURCES: Record<RuleSetId, () => Promise<RuleSource>> = {
+	'peppol-billing': () => single(import('../rules/peppol/PEPPOL-EN16931-UBL.sch?raw')),
+	'peppol-t01': () => single(import('../rules/peppol/PEPPOLBIS-T01.sch?raw')),
+	'peppol-t16': () => single(import('../rules/peppol/PEPPOLBIS-T16.sch?raw')),
+	'peppol-t19': () => single(import('../rules/peppol/PEPPOLBIS-T19.sch?raw')),
+	'peppol-t58': () => single(import('../rules/peppol/PEPPOLBIS-T58.sch?raw')),
+	'peppol-t71': () => single(import('../rules/peppol/PEPPOLBIS-T71.sch?raw')),
+	'peppol-t76': () => single(import('../rules/peppol/PEPPOLBIS-T76.sch?raw')),
+	'peppol-t77': () => single(import('../rules/peppol/PEPPOLBIS-T77.sch?raw')),
+	'peppol-t110': () => single(import('../rules/peppol/PEPPOLBIS-T110.sch?raw')),
+	'peppol-t111': () => single(import('../rules/peppol/PEPPOLBIS-T111.sch?raw')),
+	'peppol-t114': () => single(import('../rules/peppol/PEPPOLBIS-T114.sch?raw')),
+	'peppol-t115': () => single(import('../rules/peppol/PEPPOLBIS-T115.sch?raw')),
+	'peppol-t116': () => single(import('../rules/peppol/PEPPOLBIS-T116.sch?raw')),
+	'orderx-basic': () => single(import('../rules/order-x/SCRDMCCBDACIOMessageStructure_100pD20B_BASIC.sch?raw')),
+	'orderx-comfort': () => single(import('../rules/order-x/SCRDMCCBDACIOMessageStructure_100pD20B_COMFORT.sch?raw')),
+	'orderx-extended': () => single(import('../rules/order-x/SCRDMCCBDACIOMessageStructure_100pD20B_EXTENDED.sch?raw')),
+	'zugferd-1': () => single(import('../rules/zugferd-1/ZUGFeRD_1p0.sch?raw')),
 	'facturx-minimum': () =>
 		facturX('MINIMUM', import('../rules/factur-x/FACTUR-X_MINIMUM.sch?raw'), import('../rules/factur-x/FACTUR-X_MINIMUM_codedb.xml?raw')),
 	'facturx-basicwl': () =>
@@ -52,6 +72,7 @@ const SOURCES: Record<RuleSetId, () => Promise<RuleSource>> = {
 
 const SCHEMA_FILES: Record<SchemaId, () => Promise<SchemaFiles>> = {
 	'ubl-2.1': async () => (await import('./schemas/ubl.ts')).default,
+	'ubl-2.3': async () => (await import('./schemas/ubl-2.3.ts')).default,
 	'cii-d16b': async () => (await import('./schemas/cii.ts')).default,
 	// the five profile schemas are a few kilobytes each and travel together
 	'facturx-minimum': async () => (await import('./schemas/factur-x.ts')).default['facturx-minimum'],
@@ -59,6 +80,10 @@ const SCHEMA_FILES: Record<SchemaId, () => Promise<SchemaFiles>> = {
 	'facturx-basic': async () => (await import('./schemas/factur-x.ts')).default['facturx-basic'],
 	'facturx-en16931': async () => (await import('./schemas/factur-x.ts')).default['facturx-en16931'],
 	'facturx-extended': async () => (await import('./schemas/factur-x.ts')).default['facturx-extended'],
+	'orderx-basic': async () => (await import('./schemas/order-x.ts')).default['orderx-basic'],
+	'orderx-comfort': async () => (await import('./schemas/order-x.ts')).default['orderx-comfort'],
+	'orderx-extended': async () => (await import('./schemas/order-x.ts')).default['orderx-extended'],
+	'zugferd-1': async () => (await import('./schemas/zugferd-1.ts')).default,
 }
 
 const sources: Sources = {

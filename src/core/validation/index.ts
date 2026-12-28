@@ -26,9 +26,12 @@ export {
 	facturXProfile,
 	hasConfiguredLevels,
 	LEVEL_CONFIGURATION,
+	orderXProfile,
 	RULE_SETS,
 	SCHEMAS,
 	type FacturXId,
+	type OrderXId,
+	type PeppolId,
 	type RuleSetId,
 	type RuleSetInfo,
 	type SchemaId,
@@ -121,7 +124,8 @@ export async function validateDocument(document: Document, detection: Detection,
 	// A profile of ZUGFeRD repeats rules of EN 16931 under the same numbers. Where a second rule
 	// set reports the same rule at the same place with the same level, it is one finding. The same
 	// goes for a rule that neither could evaluate.
-	const findingKey = (finding: Finding): string => [finding.id, finding.location, finding.severity].join('\n')
+	// a rule without a number is known by its wording
+	const findingKey = (finding: Finding): string => [finding.id || finding.message, finding.location, finding.severity].join('\n')
 	const skippedKey = (entry: Unevaluated): string => [entry.id, entry.location].join('\n')
 	for (const id of applicableRuleSets(detection)) {
 		const set = await rules(id, sources.rules)

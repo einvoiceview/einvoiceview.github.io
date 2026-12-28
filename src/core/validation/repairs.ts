@@ -86,6 +86,23 @@ export function exactSum(values: number[]): number {
 	return unscaled(total)
 }
 
+const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+/**
+ * Whether a text that starts like a date (or a date with a time) names a day of the calendar.
+ * A text of another form is none of this function's business and passes: the engine judges it.
+ */
+export function dayExists(text: string): boolean {
+	const date = /^\s*(-?)([0-9]{4,})-([0-9]{2})-([0-9]{2})(?![0-9])/.exec(text)
+	if (!date) return true
+	const year = Number(date[2]) * (date[1] ? -1 : 1)
+	const month = Number(date[3])
+	const day = Number(date[4])
+	if (month < 1 || month > 12 || day < 1) return false
+	const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+	return day <= (month === 2 && leap ? 29 : DAYS[month - 1]!)
+}
+
 let registered = false
 
 /** Makes the exact helpers known to the engine. Safe to call more than once. */
@@ -129,6 +146,20 @@ export function registerHelpers(): void {
 			return Number(BigInt(value) % BigInt(modulus))
 		},
 	)
+
+	// Repair 4. Asked whether a text is a date, the engine looks at its form alone and takes
+	// "2019-09-31" for one. A date has to be a day there is.
+	engine.registerCustomXPathFunction(
+		{ namespaceURI: EXACT_NAMESPACE, localName: 'days-exist' },
+		['xs:string*'],
+		'xs:boolean',
+		(_context: unknown, values: string[]) => values.every(dayExists),
+	)
+	engine.registerCustomXPathFunction({ namespaceURI: EXACT_NAMESPACE, localName: 'day' }, ['xs:string'], 'xs:string', (_context: unknown, value: string) => {
+		// what the cast it stands before would have refused
+		if (!dayExists(value)) throw new Error(`FORG0001: "${value.trim().slice(0, 30)}" is not a day of the calendar`)
+		return value
+	})
 
 	engine.registerCustomXPathFunction(
 		{ namespaceURI: EXACT_NAMESPACE, localName: 'format-integer' },
@@ -202,6 +233,10 @@ const WRAPPERS = {
 	sum: `let $${ITEMS} := data(1), $${VALUE} := sum($${ITEMS}) return if (${IS_DECIMAL}) then ${EXACT_PREFIX}:sum($${ITEMS}) else $${VALUE}`,
 	// a division, and a sum with a value for the empty case: the result is rounded
 	rounded: `let $${VALUE} := 1 return if (${IS_DECIMAL}) then ${EXACT_PREFIX}:snap($${VALUE}) else $${VALUE}`,
+	// "castable as xs:date": the engine's answer (mark 1), and that the day exists (mark 2 is the value once more)
+	castableDay: `let $${ITEMS} := 2 return (1) and ${EXACT_PREFIX}:days-exist(for $${VALUE} in $${ITEMS} return string($${VALUE}))`,
+	// the value handed to xs:date(): each item as it is, unless it names a day that does not exist
+	day: `for $${VALUE} in (1) return ${EXACT_PREFIX}:day(string($${VALUE}))`,
 } as const
 
 type WrapperKind = keyof typeof WRAPPERS
@@ -226,10 +261,30 @@ function isSum(element: Element): boolean {
 	)
 }
 
-/** How an arithmetic expression is wrapped and which of its parts go into the wrapper, or null. */
-function wrapping(element: Element): { kind: WrapperKind; parts: Element[] } | null {
+const DATE_TYPES = new Set(['date', 'dateTime'])
+
+/** Whether a name in the syntax tree is xs:date or xs:dateTime. */
+function isDateType(name: Element | undefined): boolean {
+	return !!name && DATE_TYPES.has(name.textContent ?? '') && name.getAttributeNS(XQUERYX, 'prefix') === 'xs'
+}
+
+/** How an expression is wrapped and which of its parts go into the wrapper, or null. */
+function wrapping(element: Element): { kind: WrapperKind; parts: Element[]; target?: Element } | null {
 	if (element.namespaceURI !== XQUERYX) return null
 	const name = element.localName
+	if (name === 'castableExpr') {
+		const [argument, type] = elementChildren(element)
+		const value = argument ? elementChildren(argument)[0] : undefined
+		const isDate = type?.localName === 'singleType' && isDateType(elementChildren(type).find((child) => child.localName === 'atomicType'))
+		// the test itself stays; a copy of its value goes to the question whether the day exists
+		return isDate && value ? { kind: 'castableDay', parts: [element, value.cloneNode(true) as Element] } : null
+	}
+	if (name === 'functionCallExpr' && isDateType(elementChildren(element).find((child) => child.localName === 'functionName'))) {
+		const list = elementChildren(element).find((child) => child.localName === 'arguments')
+		const given = list ? elementChildren(list) : []
+		// xs:date(value): the value is wrapped, the call stays
+		return given.length === 1 ? { kind: 'day', parts: [given[0]!], target: given[0]! } : null
+	}
 	if (name === 'addOp' || name === 'subtractOp' || name === 'multiplyOp') {
 		const operands = elementChildren(element).map((operand) => elementChildren(operand))
 		const [first, second] = operands

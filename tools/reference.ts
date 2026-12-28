@@ -8,21 +8,39 @@
 // Run it whenever the rule files in /rules, the evaluator or its XPath engine change:
 //
 //     npm run reference -- --en16931 <folder> --xrechnung <folder> --samples <folder> --facturx <folder>
+//                          --peppol <folder> --peppol-tests <folder> --orderx <folder> --zugferd1 <file>
 //
-//   --en16931    a clone of https://github.com/ConnectingEurope/eInvoicing-EN16931 at the version in /rules
-//   --xrechnung  the unpacked release of https://github.com/itplr-kosit/xrechnung-schematron in /rules
-//   --samples    a clone of https://github.com/itplr-kosit/xrechnung-testsuite
-//   --facturx    the unpacked package of ZUGFeRD and Factur-X at the version in /rules (the folder
-//                that holds "Schema" and "Examples")
-//   --more       optional: a folder of further invoices in CII for the profile rules, such as the
-//                ones embedded in the PDF files of https://github.com/ZUGFeRD/corpus, taken out
-//   --damaged N  how many damaged copies of each sample to try (default 6)
-//   --only TEXT  only the rule sets whose name contains this, such as "facturx"
+// Each of these names where the reference for some rule sets is. A rule set whose reference is
+// not named is left out, and the run says so.
 //
-// It runs three things through both and compares the rules each reports as failed:
-// the unit tests of EN 16931, whole sample invoices, and damaged copies of them. The rules of a
-// ZUGFeRD and Factur-X profile get every sample in CII, of whatever profile: an invoice of
-// another profile breaks many of them, which is what a comparison wants.
+//   --en16931       a clone of https://github.com/ConnectingEurope/eInvoicing-EN16931 at the version in /rules
+//   --xrechnung     the unpacked release of https://github.com/itplr-kosit/xrechnung-schematron in /rules
+//   --samples       a clone of https://github.com/itplr-kosit/xrechnung-testsuite
+//   --facturx       the unpacked package of ZUGFeRD and Factur-X at the version in /rules (the folder
+//                   that holds "Schema" and "Examples")
+//   --peppol        the stylesheets compiled from the Peppol rules of the release in /rules
+//                   (PEPPOLBIS-T01.xslt and so on, PEPPOL-EN16931-UBL.xslt). OpenPeppol publishes the
+//                   rules, not stylesheets; https://github.com/phax/phive-rules has them compiled, in
+//                   phive-rules-peppol/src/main/resources/external/schematron/openpeppol/<release>/xslt
+//   --peppol-tests  a clone of https://github.com/OpenPEPPOL/poacc-upgrade-3 or of
+//                   https://github.com/OpenPEPPOL/peppol-bis-invoice-3 at the release in /rules, for
+//                   the unit tests and examples in its folder "rules". May be given more than once.
+//   --orderx        the unpacked package of Order-X (the folder that holds "04-XSD-UML-SCHEMATRON")
+//   --zugferd1      the stylesheet compiled from the rules of ZUGFeRD 1.0, such as
+//                   validator/src/main/resources/xslt/ZUGFeRD_1p0.xslt of
+//                   https://github.com/ZUGFeRD/mustangproject
+//   --more          a folder of further sample documents of any kind, such as the invoices embedded
+//                   in the PDF files of https://github.com/ZUGFeRD/corpus, taken out. May be given
+//                   more than once.
+//   --damaged N     how many damaged copies of each sample to try (default 6)
+//   --only TEXT     only the rule sets whose name contains this, such as "facturx"
+//
+// It runs three things through both and compares the rules each reports as failed: unit tests
+// where the publisher has them (EN 16931, Peppol), whole sample documents, and damaged copies of
+// them. A rule set gets every sample of its syntax, of whatever profile: a document of another
+// profile breaks many rules, which is what a comparison wants.
+//
+// Read the figures, not the last line alone: where the reference aborts, nothing is compared.
 
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -30,6 +48,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
+import { detect } from '../src/core/detect.ts'
 import { validate } from '../src/core/validation/evaluate.ts'
 import type { RuleSetId } from '../src/core/validation/index.ts'
 import { compileRules, type CompiledRules } from '../src/core/validation/schematron.ts'
@@ -40,37 +59,65 @@ installDomParser()
 const require = createRequire(import.meta.url)
 const SaxonJS = require('saxon-js')
 
-function argument(name: string, fallback?: string): string {
-	const index = process.argv.indexOf(`--${name}`)
-	const value = index >= 0 ? process.argv[index + 1] : fallback
-	if (value === undefined) {
-		console.error(`missing --${name}. See the head of tools/reference.ts.`)
-		process.exit(2)
-	}
-	return value
+/** Every value given for an option, in the order given. */
+function values(name: string): string[] {
+	const found: string[] = []
+	process.argv.forEach((word, index) => {
+		if (word === `--${name}` && process.argv[index + 1] !== undefined) found.push(process.argv[index + 1]!)
+	})
+	return found
 }
 
-const en16931 = argument('en16931')
-const xrechnung = argument('xrechnung')
-const samples = argument('samples')
-const facturX = argument('facturx')
-const damagedCopies = Number(argument('damaged', '6'))
-const only = argument('only', '')
-const more = argument('more', '')
+const folder = (name: string): string | null => values(name)[0] ?? null
 
-// the stylesheet of a profile, in the package's folder of that profile
-const profileStylesheet = (folder: string, name: string): string => join(facturX, `Schema/${folder}/_XSLT_${name}/FACTUR-X_${name}.xslt`)
+const en16931 = folder('en16931')
+const xrechnung = folder('xrechnung')
+const samples = folder('samples')
+const facturX = folder('facturx')
+const peppol = folder('peppol')
+const peppolTests = values('peppol-tests')
+const orderX = folder('orderx')
+const zugferd1 = folder('zugferd1')
+const more = values('more')
+const damagedCopies = Number(folder('damaged') ?? '6')
+const only = folder('only') ?? ''
 
-const STYLESHEETS: Record<RuleSetId, string> = {
-	'en16931-ubl': join(en16931, 'ubl/xslt/EN16931-UBL-validation.xslt'),
-	'en16931-cii': join(en16931, 'cii/xslt/EN16931-CII-validation.xslt'),
-	'xrechnung-ubl': join(xrechnung, 'schematron/ubl/XRechnung-UBL-validation.xsl'),
-	'xrechnung-cii': join(xrechnung, 'schematron/cii/XRechnung-CII-validation.xsl'),
+const within = (base: string | null, path: string): string | null => (base === null ? null : join(base, path))
+
+// the stylesheet of a ZUGFeRD and Factur-X profile, in the package's folder of that profile
+const profileStylesheet = (group: string, name: string): string | null => within(facturX, `Schema/${group}/_XSLT_${name}/FACTUR-X_${name}.xslt`)
+// that of an Order-X profile
+const orderStylesheet = (group: string, name: string): string | null =>
+	within(orderX, `04-XSD-UML-SCHEMATRON/${group}/Schematron/SCRDMCCBDACIOMessageStructure_100pD20B_${name}-compiled.xsl`)
+
+/** Where the reference stylesheet of each rule set is, or null where its folder was not named. */
+const STYLESHEETS: Record<RuleSetId, string | null> = {
+	'en16931-ubl': within(en16931, 'ubl/xslt/EN16931-UBL-validation.xslt'),
+	'en16931-cii': within(en16931, 'cii/xslt/EN16931-CII-validation.xslt'),
+	'xrechnung-ubl': within(xrechnung, 'schematron/ubl/XRechnung-UBL-validation.xsl'),
+	'xrechnung-cii': within(xrechnung, 'schematron/cii/XRechnung-CII-validation.xsl'),
 	'facturx-minimum': profileStylesheet('0_Factur-X_1.10.0_MINIMUM', 'MINIMUM'),
 	'facturx-basicwl': profileStylesheet('1_Factur-X_1.10.0_BASICWL', 'BASIC-WL'),
 	'facturx-basic': profileStylesheet('2_Factur-X_1.10.0_BASIC', 'BASIC'),
 	'facturx-en16931': profileStylesheet('3_Factur-X_1.10.0_EN16931', 'EN16931'),
 	'facturx-extended': profileStylesheet('4_Factur-X_1.10.0_EXTENDED', 'EXTENDED'),
+	'peppol-billing': within(peppol, 'PEPPOL-EN16931-UBL.xslt'),
+	'peppol-t01': within(peppol, 'PEPPOLBIS-T01.xslt'),
+	'peppol-t16': within(peppol, 'PEPPOLBIS-T16.xslt'),
+	'peppol-t19': within(peppol, 'PEPPOLBIS-T19.xslt'),
+	'peppol-t58': within(peppol, 'PEPPOLBIS-T58.xslt'),
+	'peppol-t71': within(peppol, 'PEPPOLBIS-T71.xslt'),
+	'peppol-t76': within(peppol, 'PEPPOLBIS-T76.xslt'),
+	'peppol-t77': within(peppol, 'PEPPOLBIS-T77.xslt'),
+	'peppol-t110': within(peppol, 'PEPPOLBIS-T110.xslt'),
+	'peppol-t111': within(peppol, 'PEPPOLBIS-T111.xslt'),
+	'peppol-t114': within(peppol, 'PEPPOLBIS-T114.xslt'),
+	'peppol-t115': within(peppol, 'PEPPOLBIS-T115.xslt'),
+	'peppol-t116': within(peppol, 'PEPPOLBIS-T116.xslt'),
+	'orderx-basic': orderStylesheet('Basic', 'BASIC'),
+	'orderx-comfort': orderStylesheet('Comfort', 'COMFORT'),
+	'orderx-extended': orderStylesheet('Extended', 'EXTENDED'),
+	'zugferd-1': zugferd1,
 }
 
 // What SaxonJS compiles wrong, by rule set: the text in the stylesheet, and text that says the
@@ -83,16 +130,25 @@ const STYLESHEETS: Record<RuleSetId, string> = {
 // multiplication for two decimals and then refuses the number that sum() gives it ("Required
 // item type of first operand of 'arith' is xs:decimal; supplied value is xs:double"). With the
 // integer 100 the product is the same floating point number, and SaxonJS compiles it right.
+//
+// Three rule sets of Peppol (order, order change, order agreement) have a rule for "cbc:Amount |
+// ... | cac:AnticipatedMonetaryTotal/cbc:*". Where a template has a priority, as every rule of a
+// compiled stylesheet has, SaxonJS never matches the alternative of such a union that ends in
+// "prefix:*": the amounts under the totals are then not checked for their currency, which the unit
+// tests of OpenPeppol expect and the evaluator does. Written as "node()[self::cbc:*]" the
+// alternative selects the same elements, and SaxonJS matches it.
 const REFERENCE_NEEDS: Partial<Record<RuleSetId, [string, string][]>> = {
 	'facturx-extended': [['* xs:decimal(100)) div xs:decimal(100)', '* 100) div 100']],
+	'peppol-t01': [[' | cac:AnticipatedMonetaryTotal/cbc:*"', ' | cac:AnticipatedMonetaryTotal/node()[self::cbc:*]"']],
+	'peppol-t114': [[' | cac:AnticipatedMonetaryTotal/cbc:*"', ' | cac:AnticipatedMonetaryTotal/node()[self::cbc:*]"']],
+	'peppol-t110': [[' | cac:LegalMonetaryTotal/cbc:*"', ' | cac:LegalMonetaryTotal/node()[self::cbc:*]"']],
 }
 
 // SaxonJS runs a stylesheet in a compiled form. Compiling takes about half a minute for the
 // large ones, so the result is kept between runs.
-function compiledStylesheet(id: RuleSetId): unknown {
+function compiledStylesheet(id: RuleSetId, original: string): unknown {
 	const cache = join(tmpdir(), 'einvoiceview-reference')
 	mkdirSync(cache, { recursive: true })
-	const original = STYLESHEETS[id]
 	const changes = REFERENCE_NEEDS[id] ?? []
 	const name = `${id}-${statSync(original).size}-${Math.round(statSync(original).mtimeMs)}${changes.length > 0 ? `-with-${changes.length}-changes` : ''}`
 	const target = join(cache, `${name}.sef.json`)
@@ -131,11 +187,47 @@ interface Outcome {
 	skippedRules?: string
 }
 
+// What is compared: the rules that failed, by their identifiers. The rules of ZUGFeRD 1.0 have
+// none. There the wording of a failed rule stands in, with how often it failed: the same wording
+// serves many rules ("Element 'ram:ID' must occur exactly 1 times.").
+function failures(found: { id: string; message: string }[]): string[] {
+	const named = new Set<string>()
+	const unnamed = new Map<string, number>()
+	for (const { id, message } of found) {
+		if (id) named.add(id)
+		else unnamed.set(message, (unnamed.get(message) ?? 0) + 1)
+	}
+	return [...named, ...[...unnamed].map(([message, count]) => `${count} x ${message}`)].sort()
+}
+
+const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&amp;': '&' }
+
+// A compiled stylesheet reports a failed rule in one of two ways: as an element of a report in
+// SVRL, which is what most give, or as a message while it runs, which is what the stylesheets
+// in the Order-X package do. Such a message is the wording of the rule and nothing else.
 function reference(stylesheet: unknown, text: string): Outcome {
 	try {
-		const output: string = SaxonJS.transform({ stylesheetInternal: stylesheet, sourceText: text, destination: 'serialized' }, 'sync').principalResult
-		const ids = [...output.matchAll(/<svrl:(?:failed-assert|successful-report)\b[^>]*\bid="([^"]*)"/g)].map((match) => match[1]!)
-		return { failed: [...new Set(ids)].sort(), aborted: false, skipped: 0 }
+		const messages: { id: string; message: string }[] = []
+		const output: string = SaxonJS.transform(
+			{
+				stylesheetInternal: stylesheet,
+				sourceText: text,
+				destination: 'serialized',
+				deliverMessage: (content: { textContent?: string | null }) => {
+					messages.push({ id: '', message: String(content.textContent ?? '').replace(/\s+/g, ' ').trim() })
+				},
+			},
+			'sync',
+		).principalResult
+		const reported = [...output.matchAll(/<svrl:(failed-assert|successful-report)\b([^>]*)>([\s\S]*?)<\/svrl:\1>/g)].map((match) => ({
+			id: /\bid="([^"]*)"/.exec(match[2]!)?.[1] ?? '',
+			message: (/<svrl:text>([\s\S]*?)<\/svrl:text>/.exec(match[3]!)?.[1] ?? '')
+				.replace(/&(?:lt|gt|quot|apos|amp);/g, (entity) => ENTITIES[entity]!)
+				.replace(/\s+/g, ' ')
+				.trim(),
+		}))
+		const found = [...reported, ...messages.filter((entry) => entry.message !== '')]
+		return { failed: failures(found), aborted: false, skipped: 0 }
 	} catch {
 		return { failed: [], aborted: true, skipped: 0 }
 	}
@@ -144,7 +236,7 @@ function reference(stylesheet: unknown, text: string): Outcome {
 async function evaluator(rules: CompiledRules, text: string): Promise<Outcome> {
 	const result = await validate(rules, new DOMParser().parseFromString(text, 'application/xml'))
 	return {
-		failed: [...new Set(result.findings.map((finding) => finding.id))].sort(),
+		failed: failures(result.findings),
 		aborted: false,
 		skipped: result.unevaluated.length,
 		skippedRules:
@@ -168,8 +260,9 @@ function* filesBelow(folder: string, pattern: RegExp): Generator<string> {
 // 16: xs:integer('123456781234567890131412') mod 97 gives 1 in SaxonJS and is 23. On the sample
 // invoices of the ZUGFeRD corpus it therefore accepts a wrong IBAN and refuses correct ones. The
 // evaluator computes these exactly (repairs.ts), and its unit tests hold it to that. The two are
-// not compared on these rules.
-const REFERENCE_CANNOT = new Set(['BR-DE-19', 'BR-DE-20'])
+// not compared on these rules. Peppol BIS Billing has the same two rules under its own numbers;
+// there the unit tests of OpenPeppol say what is right, and the evaluator meets them.
+const REFERENCE_CANNOT = new Set(['BR-DE-19', 'BR-DE-20', 'DE-R-019', 'DE-R-020'])
 
 class Tally {
 	title: string
@@ -214,7 +307,7 @@ class Tally {
 				(this.skippedOnly > 0 ? `, evaluator skipped a rule the reference could evaluate in ${this.skippedOnly}` : '') +
 				(this.setAside > 0 ? `, ${this.setAside} of them apart from ${[...REFERENCE_CANNOT].join(' and ')}, which the reference cannot compute` : ''),
 		)
-		for (const line of this.different.slice(0, 10)) console.log(`    DIFFERENT ${line}`)
+		for (const line of this.different.slice(0, Number(process.env.EIV_SHOW ?? 10))) console.log(`    DIFFERENT ${line}`)
 		for (const line of this.skipped.slice(0, 5)) console.log(`    SKIPPED ${line}`)
 		return this.different.length === 0
 	}
@@ -265,38 +358,110 @@ function damage(text: string, next: () => number): { text: string; what: string 
 let agreed = true
 const started = Date.now()
 
-// every sample in CII: those of the XRechnung test suite and the examples of the ZUGFeRD package
-const isCii = (path: string): boolean => /<(?:[A-Za-z]+:)?CrossIndustryInvoice[\s>]/.test(readFileSync(path, 'utf8'))
-const ciiSamples = (): string[] => [
-	...filesBelow(samples, /_uncefact\.xml$/),
-	...[...filesBelow(join(facturX, 'Examples'), /\.xml$/i)].filter(isCii),
-	...(more ? [...filesBelow(more, /\.xml$/i)].filter(isCii) : []),
+// The sample documents, each read once and sorted by what it is.
+interface Sample {
+	path: string
+	syntax: string
+	root: string
+}
+
+function samplesBelow(base: string | null, pattern = /\.xml$/i): Sample[] {
+	if (base === null) return []
+	const found: Sample[] = []
+	for (const path of filesBelow(base, pattern)) {
+		const document = new DOMParser().parseFromString(readFileSync(path, 'utf8'), 'application/xml')
+		if (document.getElementsByTagName('parsererror').length > 0 || !document.documentElement) continue
+		const detection = detect(document)
+		if (detection.syntax !== 'unknown') found.push({ path, syntax: detection.syntax, root: detection.rootName })
+	}
+	return found
+}
+
+const testSuiteUbl = samplesBelow(samples, /_ubl\.xml$/)
+const testSuiteCii = samplesBelow(samples, /_uncefact\.xml$/)
+// what else was named: the examples of the packages, of the Peppol repositories, and anything more
+const others = [within(facturX, 'Examples'), orderX, ...peppolTests.map((clone) => join(clone, 'rules/examples')), ...more].flatMap((base) =>
+	base !== null && existsSync(base) ? samplesBelow(base) : [],
+)
+const of = (syntax: string, ...roots: string[]): Sample[] =>
+	others.filter((sample) => sample.syntax === syntax && (roots.length === 0 || roots.includes(sample.root)))
+
+// The unit tests OpenPeppol keeps beside its rules say in their head which rule set they are for.
+const peppolUnitTests = (configuration: RegExp): { folders: string[]; configuration: RegExp } => ({
+	folders: peppolTests.flatMap((clone) => {
+		const rules = join(clone, 'rules')
+		return existsSync(rules) ? readdirSync(rules).filter((name) => name.startsWith('unit-')).map((name) => join(rules, name)) : []
+	}),
+	configuration,
+})
+
+interface Job {
+	id: RuleSetId
+	samples: Sample[]
+	/** Unit tests: the folders they are in, and which of them are for this rule set. */
+	unitTests?: { folders: string[]; configuration: RegExp }
+}
+
+const transaction = (id: RuleSetId, number: string, ...roots: string[]): Job => ({
+	id,
+	samples: of('ubl', ...roots),
+	unitTests: peppolUnitTests(new RegExp(`^peppolbis-t${number}-`)),
+})
+
+const JOBS: Job[] = [
+	{
+		id: 'en16931-ubl',
+		samples: testSuiteUbl,
+		unitTests: { folders: en16931 === null ? [] : [join(en16931, 'test/Invoice-unit-UBL'), join(en16931, 'test/CreditNote-unit-UBL')], configuration: /./ },
+	},
+	{ id: 'en16931-cii', samples: testSuiteCii },
+	{ id: 'xrechnung-ubl', samples: testSuiteUbl },
+	{ id: 'xrechnung-cii', samples: testSuiteCii },
+	...(['facturx-minimum', 'facturx-basicwl', 'facturx-basic', 'facturx-en16931', 'facturx-extended'] as const).map((id) => ({
+		id,
+		samples: [...testSuiteCii, ...of('cii')],
+	})),
+	{ id: 'peppol-billing', samples: [...testSuiteUbl, ...of('ubl', 'Invoice', 'CreditNote')], unitTests: peppolUnitTests(/^peppolbis-en16931-[a-z0-9]+-3[.]0-ubl/) },
+	transaction('peppol-t01', '01', 'Order'),
+	transaction('peppol-t16', '16', 'DespatchAdvice'),
+	transaction('peppol-t19', '19', 'Catalogue'),
+	transaction('peppol-t58', '58', 'ApplicationResponse'),
+	transaction('peppol-t71', '71', 'ApplicationResponse'),
+	transaction('peppol-t76', '76', 'OrderResponse'),
+	transaction('peppol-t77', '77', 'Catalogue'),
+	transaction('peppol-t110', '110', 'OrderResponse'),
+	transaction('peppol-t111', '111', 'ApplicationResponse'),
+	transaction('peppol-t114', '114', 'OrderChange'),
+	transaction('peppol-t115', '115', 'OrderCancellation'),
+	transaction('peppol-t116', '116', 'OrderResponse'),
+	...(['orderx-basic', 'orderx-comfort', 'orderx-extended'] as const).map((id) => ({ id, samples: of('cio') })),
+	{ id: 'zugferd-1', samples: of('zugferd1') },
 ]
 
-for (const [id, samplePattern] of [
-	['en16931-ubl', /_ubl\.xml$/],
-	['en16931-cii', /_uncefact\.xml$/],
-	['xrechnung-ubl', /_ubl\.xml$/],
-	['xrechnung-cii', /_uncefact\.xml$/],
-	['facturx-minimum', null],
-	['facturx-basicwl', null],
-	['facturx-basic', null],
-	['facturx-en16931', null],
-	['facturx-extended', null],
-] as const) {
+const leftOut: string[] = []
+
+for (const job of JOBS) {
+	const { id } = job
 	if (!id.includes(only)) continue
-	const stylesheet = compiledStylesheet(id)
+	const location = STYLESHEETS[id]
+	if (location === null || !existsSync(location)) {
+		leftOut.push(id)
+		continue
+	}
+	const stylesheet = compiledStylesheet(id, location)
 	const source = await loadRulesFromDisk(id)
 	const rules = compileRules(id, source.main, source.includes, source.documents)
 	console.log(`\n## ${id} (${rules.checkCount} checks)`)
 
-	if (id === 'en16931-ubl') {
-		// the unit tests of EN 16931: each names rules that must pass and rules that must fail
+	if (job.unitTests && job.unitTests.folders.length > 0) {
+		// unit tests: each names rules that must pass and rules that must fail
+		const own = new Set(rules.patterns.flatMap((pattern) => pattern.rules.flatMap((rule) => rule.checks.map((check) => check.id))))
 		const tally = new Tally('  unit tests')
 		let unmet = 0
-		for (const folder of ['test/Invoice-unit-UBL', 'test/CreditNote-unit-UBL']) {
-			for (const path of filesBelow(join(en16931, folder), /\.xml$/)) {
+		for (const folder of job.unitTests.folders) {
+			for (const path of filesBelow(folder, /\.xml$/)) {
 				const set = new DOMParser().parseFromString(readFileSync(path, 'utf8'), 'application/xml')
+				if (!job.unitTests.configuration.test(set.documentElement.getAttribute('configuration') ?? '')) continue
 				for (const test of Array.from(set.documentElement.children).filter((child) => child.localName === 'test')) {
 					const parts = Array.from(test.children)
 					const subject = parts.find((part) => part.localName !== 'assert')
@@ -305,8 +470,11 @@ for (const [id, samplePattern] of [
 					const text = new XMLSerializer().serializeToString(subject)
 					const actual = await evaluator(rules, text)
 					tally.add(path, reference(stylesheet, text), actual)
-					const pass = expectations.filter((entry) => entry.localName === 'success').map((entry) => entry.textContent!.trim())
-					const fail = expectations.filter((entry) => ['error', 'warning', 'fatal'].includes(entry.localName)).map((entry) => entry.textContent!.trim())
+					// only what this rule set can say: a test may also name rules of another one
+					const named = (kinds: string[]): string[] =>
+						expectations.filter((entry) => kinds.includes(entry.localName)).map((entry) => entry.textContent!.trim()).filter((rule) => own.has(rule))
+					const pass = named(['success'])
+					const fail = named(['error', 'warning', 'fatal'])
 					if (!pass.every((rule) => !actual.failed.includes(rule)) || !fail.every((rule) => actual.failed.includes(rule))) unmet++
 				}
 			}
@@ -319,7 +487,7 @@ for (const [id, samplePattern] of [
 	const whole = new Tally('  whole documents')
 	const damaged = new Tally('  damaged copies')
 	let index = 0
-	for (const path of samplePattern ? filesBelow(samples, samplePattern) : ciiSamples()) {
+	for (const { path } of job.samples) {
 		const text = readFileSync(path, 'utf8')
 		whole.add(path, reference(stylesheet, text), await evaluator(rules, text))
 		const next = seeded(++index * 7919)
@@ -333,5 +501,6 @@ for (const [id, samplePattern] of [
 	agreed = damaged.print() && agreed
 }
 
+if (leftOut.length > 0) console.log(`\nLeft out, because their reference was not named or not found: ${leftOut.join(', ')}`)
 console.log(`\n${agreed ? 'The evaluator agrees with the reference.' : 'The evaluator and the reference DISAGREE.'} (${Math.round((Date.now() - started) / 1000)} s)`)
 process.exit(agreed ? 0 : 1)

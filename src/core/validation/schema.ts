@@ -29,6 +29,16 @@ const ENTRIES: Record<SchemaId, Record<string, string>> = {
 	'ubl-2.1': {
 		Invoice: 'maindoc/UBL-Invoice-2.1.xsd',
 		CreditNote: 'maindoc/UBL-CreditNote-2.1.xsd',
+		Order: 'maindoc/UBL-Order-2.1.xsd',
+		OrderResponse: 'maindoc/UBL-OrderResponse-2.1.xsd',
+		DespatchAdvice: 'maindoc/UBL-DespatchAdvice-2.1.xsd',
+		Catalogue: 'maindoc/UBL-Catalogue-2.1.xsd',
+		ApplicationResponse: 'maindoc/UBL-ApplicationResponse-2.1.xsd',
+	},
+	'ubl-2.3': {
+		OrderChange: 'maindoc/UBL-OrderChange-2.3.xsd',
+		OrderResponse: 'maindoc/UBL-OrderResponse-2.3.xsd',
+		OrderCancellation: 'maindoc/UBL-OrderCancellation-2.3.xsd',
 	},
 	'cii-d16b': {
 		CrossIndustryInvoice: 'CrossIndustryInvoice_100pD16B.xsd',
@@ -38,6 +48,11 @@ const ENTRIES: Record<SchemaId, Record<string, string>> = {
 	'facturx-basic': profile('BASIC'),
 	'facturx-en16931': profile('EN16931'),
 	'facturx-extended': profile('EXTENDED'),
+	// every profile of Order-X calls its entry file the same
+	'orderx-basic': { SCRDMCCBDACIOMessageStructure: 'SCRDMCCBDACIOMessageStructure_100pD20B.xsd' },
+	'orderx-comfort': { SCRDMCCBDACIOMessageStructure: 'SCRDMCCBDACIOMessageStructure_100pD20B.xsd' },
+	'orderx-extended': { SCRDMCCBDACIOMessageStructure: 'SCRDMCCBDACIOMessageStructure_100pD20B.xsd' },
+	'zugferd-1': { CrossIndustryDocument: 'ZUGFeRD1p0.xsd' },
 }
 
 // The library writes element names with their full namespace. Readers know these by prefix.
@@ -49,6 +64,16 @@ const PREFIXES: Record<string, string> = {
 	'urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100': 'ram',
 	'urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100': 'udt',
 	'urn:un:unece:uncefact:data:standard:QualifiedDataType:100': 'qdt',
+	// Order-X
+	'urn:un:unece:uncefact:data:SCRDMCCBDACIOMessageStructure:100': 'rsm',
+	'urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:128': 'ram',
+	'urn:un:unece:uncefact:data:standard:UnqualifiedDataType:128': 'udt',
+	'urn:un:unece:uncefact:data:standard:QualifiedDataType:128': 'qdt',
+	// ZUGFeRD 1.0
+	'urn:ferd:CrossIndustryDocument:invoice:1p0': 'rsm',
+	'urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:12': 'ram',
+	'urn:un:unece:uncefact:data:standard:UnqualifiedDataType:15': 'udt',
+	'urn:un:unece:uncefact:data:standard:QualifiedDataType:12': 'qdt',
 }
 
 /** More findings than this are not collected: a badly broken file produces thousands. */

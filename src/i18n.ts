@@ -112,7 +112,7 @@ const de: Messages = {
 	checkDisclaimer: 'Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder rechtliche Beratung.',
 	checkRulesTitle: 'Schema und Regeln',
 	checkNoRules: (profile) =>
-		'Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft. Der Viewer hat die Regeln von EN 16931, von XRechnung 3.0 und der Profile von ZUGFeRD 2 und Factur-X, aber nicht die für „' +
+		'Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft. Der Viewer hat die Regeln von EN 16931, XRechnung 3.0, ZUGFeRD, Factur-X, Order-X und Peppol BIS 3, aber keine für „' +
 		profile +
 		'“. Geprüft ist, was oben steht.',
 	recalcTitle: 'Nachrechnung',
@@ -266,7 +266,7 @@ const en: Messages = {
 	checkDisclaimer: 'The result is an aid without warranty and replaces no tax or legal advice.',
 	checkRulesTitle: 'Schema and rules',
 	checkNoRules: (profile) =>
-		'This document is not checked against an XML schema or published rules. The viewer has the rules of EN 16931, of XRechnung 3.0 and of the profiles of ZUGFeRD 2 and Factur-X, and not those for "' +
+		'This document is not checked against an XML schema or published rules. The viewer has the rules of EN 16931, XRechnung 3.0, ZUGFeRD, Factur-X, Order-X and Peppol BIS 3, and none for "' +
 		profile +
 		'". What is checked stands above.',
 	recalcTitle: 'Recalculation',

@@ -183,10 +183,10 @@ onMounted(async () => {
 			</section>
 
 			<ul v-if="groups.length > 0" class="check-findings rule-findings">
-				<li v-for="group in groups" :key="`${group.ruleSet} ${group.id}`" class="finding" :class="`finding-${group.severity}`">
+				<li v-for="group in groups" :key="`${group.ruleSet} ${group.id || group.message}`" class="finding" :class="`finding-${group.severity}`">
 					<p class="finding-head">
 						<span class="finding-severity">{{ t.severity[group.severity] }}</span>
-						<span class="finding-id">{{ group.id }}</span>
+						<span v-if="group.id" class="finding-id">{{ group.id }}</span>
 						<span v-if="group.publishedSeverity" class="finding-published">
 							{{ t.checkPublishedAs(t.severity[group.publishedSeverity]) }}
 						</span>

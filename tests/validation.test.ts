@@ -8,16 +8,19 @@ import { engine } from '../src/core/validation/engine.ts'
 import { describeLocation, validate } from '../src/core/validation/evaluate.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
 import { readConfiguration, scenarioOf } from '../src/core/validation/levels.ts'
-import { useGivenDocuments } from '../src/core/validation/lookups.ts'
-import { exactly, exactSum, repairNumbers } from '../src/core/validation/repairs.ts'
+import { useKeys } from '../src/core/validation/keys.ts'
+import { useGivenDocuments, useWrittenLists } from '../src/core/validation/lookups.ts'
+import { dayExists, exactly, exactSum, repairNumbers } from '../src/core/validation/repairs.ts'
 import { applicableRuleSets, applicableSchemas } from '../src/core/validation/rule-sets.ts'
 import { compileRules, contextToSelections, prepare } from '../src/core/validation/schematron.ts'
 import { parseXml } from '../src/core/xml.ts'
 import { groupFindings, summarize } from '../src/view/validation-view.ts'
 import { loadLevelsFromDisk, loadRulesFromDisk, sourcesFromDisk } from '../tools/node-rules.ts'
+import { catalogue, orderCancellation, orderResponse } from './helpers/family.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from './helpers/invoices.ts'
+import { fullUblOrder, orderX } from './helpers/orders.ts'
 import { basicInvoice, basicWlInvoice, en16931Invoice, extendedInvoice, minimumInvoice } from './helpers/profiles.ts'
-import { ciiInvoice, crossIndustryOrder, ublInvoice, ublOrder, zugferd1Invoice } from './helpers/samples.ts'
+import { ciiInvoice, crossIndustryOrder, ublDocument, ublInvoice, ublOrder, zugferd1Invoice } from './helpers/samples.ts'
 
 function parse(text: string): Document {
 	const parsed = parseXml(new TextEncoder().encode(text))
@@ -488,13 +491,39 @@ describe('applicableRuleSets', () => {
 		expect(applicableRuleSets(of(pairedUblInvoice))).toEqual(['en16931-ubl', 'xrechnung-ubl'])
 	})
 
-	it('has no rules for other versions, for ZUGFeRD 1, for an unknown profile and for other documents', () => {
+	it('applies the rules of Peppol BIS 3 by the kind of document, and on top of the standard for an invoice', () => {
+		const ubl = (root: string, customization: string) =>
+			applicableRuleSets(of(ublDocument(root).replace('<cbc:ID>', `<cbc:CustomizationID>${customization}</cbc:CustomizationID><cbc:ID>`)))
+		expect(applicableRuleSets(of(ublOrder()))).toEqual(['peppol-t01'])
+		expect(ubl('OrderResponse', 'urn:fdc:peppol.eu:poacc:trns:order_response:3')).toEqual(['peppol-t76'])
+		// the longer name is another kind of document, and what follows the version number does not matter
+		expect(ubl('OrderResponse', 'urn:fdc:peppol.eu:poacc:trns:order_response_advanced:3')).toEqual(['peppol-t116'])
+		expect(ubl('OrderResponse', 'urn:fdc:peppol.eu:poacc:trns:order_agreement:3:extended:urn:example')).toEqual(['peppol-t110'])
+		expect(ubl('DespatchAdvice', 'urn:fdc:peppol.eu:poacc:trns:despatch_advice:3')).toEqual(['peppol-t16'])
+		expect(ubl('Catalogue', 'urn:fdc:peppol.eu:poacc:trns:catalogue:3')).toEqual(['peppol-t19'])
+		expect(ubl('ApplicationResponse', 'urn:fdc:peppol.eu:poacc:trns:invoice_response:3')).toEqual(['peppol-t111'])
+		expect(ubl('Order', 'urn:fdc:peppol.eu:poacc:trns:order:31')).toEqual([])
+		expect(ubl('Order', 'urn:fdc:peppol.eu:poacc:trns:telegram:3')).toEqual([])
+		expect(applicableRuleSets(of(ublInvoice('urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0')))).toEqual(['en16931-ubl', 'peppol-billing'])
+		// Peppol BIS Billing is written in UBL
+		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0')).toEqual(['en16931-cii'])
+	})
+
+	it('applies the rules of Order-X by profile and those of ZUGFeRD 1.0 to every profile', () => {
+		expect(applicableRuleSets(of(crossIndustryOrder()))).toEqual(['orderx-basic'])
+		expect(applicableRuleSets(of(crossIndustryOrder('urn:order-x.eu:1p0:comfort')))).toEqual(['orderx-comfort'])
+		expect(applicableRuleSets(of(crossIndustryOrder('urn:order-x.eu:1p0:extended', '231')))).toEqual(['orderx-extended'])
+		expect(applicableRuleSets(of(crossIndustryOrder('urn:order-x.eu:1p0:premium')))).toEqual([])
+		expect(applicableRuleSets(of(zugferd1Invoice()))).toEqual(['zugferd-1'])
+		expect(applicableRuleSets(of(zugferd1Invoice('urn:ferd:CrossIndustryDocument:invoice:1p0:extended')))).toEqual(['zugferd-1'])
+	})
+
+	it('has no rules for other versions, for an unknown profile and for other documents', () => {
 		expect(cii('urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.3')).toEqual(['en16931-cii'])
 		expect(cii('urn:cen.eu:en16931:2026')).toEqual([])
 		expect(cii('urn:factur-x.eu:1p0:premium')).toEqual([])
-		expect(applicableRuleSets(of(zugferd1Invoice()))).toEqual([])
-		expect(applicableRuleSets(of(crossIndustryOrder()))).toEqual([])
-		expect(applicableRuleSets(of(ublOrder()))).toEqual([])
+		expect(applicableRuleSets(of(ublDocument('Order')))).toEqual([])
+		expect(applicableRuleSets(of(ublDocument('Reminder')))).toEqual([])
 	})
 })
 
@@ -552,7 +581,7 @@ describe('the published rules', { timeout: 120_000 }, () => {
 	})
 
 	it('give no report for a document they do not apply to', async () => {
-		const report = await run(ublOrder())
+		const report = await run(ublDocument('Reminder'))
 		expect(report).toEqual({ schemas: [], ruleSets: [], findings: [], unevaluated: [], levels: null })
 	})
 })
@@ -697,7 +726,12 @@ describe('the XML schema check', { timeout: 120_000 }, () => {
 		expect(of(ciiInvoice('urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic'))).toEqual(['cii-d16b', 'facturx-basic'])
 		expect(of(ciiInvoice('urn:factur-x.eu:1p0:minimum'))).toEqual(['facturx-minimum'])
 		expect(of(ciiInvoice('urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended'))).toEqual(['facturx-extended'])
-		expect(of(ublOrder())).toEqual([])
+		// Peppol names the version of UBL for each kind of document
+		expect(of(ublOrder())).toEqual(['ubl-2.1'])
+		expect(of(orderCancellation)).toEqual(['ubl-2.3'])
+		expect(of(orderX)).toEqual(['orderx-comfort'])
+		expect(of(zugferd1Invoice())).toEqual(['zugferd-1'])
+		expect(of(ublDocument('Reminder'))).toEqual([])
 	})
 })
 
@@ -836,6 +870,267 @@ describe('the rules of the ZUGFeRD and Factur-X profiles', { timeout: 120_000 },
 	it('check the amounts of an EXTENDED invoice with the rules that profile has for them', async () => {
 		const report = await run(extended.replace('<ram:GrandTotalAmount>226.10', '<ram:GrandTotalAmount>227.10'))
 		expect(report.findings).toEqual(['fatal BR-FXEXT-CO-15 (facturx-extended)', 'fatal BR-FXEXT-CO-16 (facturx-extended)'])
+	})
+})
+
+// The rules of Peppol write their code lists out and ask whether a code is among them. That
+// question is answered from a table (lookups.ts).
+const LIST_RULES = `<?xml version="1.0" encoding="UTF-8"?>
+<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+	<ns prefix="t" uri="urn:test"/>
+	<let name="clUnits" value="tokenize('C62 HUR DAY', '\\s')"/>
+	<let name="clOther" value="tokenize(/t:list/@units, '\\s')"/>
+	<pattern>
+		<rule context="t:item">
+			<assert id="W-1" test="not(@unit) or (some $code in $clUnits satisfies $code = @unit)">The unit is not in the list.</assert>
+			<assert id="W-2" test="some $code in tokenize('EUR USD', '\\s') satisfies normalize-space(text()) = $code">The currency is not in the list.</assert>
+			<assert id="W-3" test="not(@unit) or (some $code in $clOther satisfies $code = @unit)">The unit is not in the list of the document.</assert>
+			<assert id="W-4" test="count($clUnits) = 3">The list has not three codes.</assert>
+		</rule>
+	</pattern>
+</schema>`
+
+describe('code lists that a rule file writes out', () => {
+	it('answers from a table what the walk through the list would answer', async () => {
+		const document = parse(`<list ${NS} units="C62 KGM"><item unit="C62">EUR</item><item unit="KGM"> USD </item><item unit="c62">GBP</item><item>EUR</item><item unit="">EUR</item></list>`)
+		const result = await validate(compileRules('lists', LIST_RULES), document)
+		expect(result.unevaluated).toEqual([])
+		expect(result.findings.map((finding) => `${finding.id} ${finding.location}`)).toEqual([
+			// KGM is in the list of the document, not in the one written out
+			'W-1 /list/item[2]',
+			// the codes are compared as they stand: not "c62" for "C62"
+			'W-1 /list/item[3]',
+			'W-2 /list/item[3]',
+			'W-3 /list/item[3]',
+			// an empty unit is a unit, and in no list
+			'W-1 /list/item[5]',
+			'W-3 /list/item[5]',
+		])
+	})
+
+	it('turns only the question that has exactly that shape into one to a table', () => {
+		const lists = new Map([['clUnits', 'C62 HUR']])
+		expect(useWrittenLists('not(@unit) or (some $code in $clUnits satisfies $code = @unit)', 'set-a', lists)).toBe(
+			"not(@unit) or (eivlookup:among('set-a', 0, @unit))",
+		)
+		expect(useWrittenLists("some $c in tokenize('EUR USD', '\\s') satisfies normalize-space(text()) = $c", 'set-a', lists)).toBe(
+			"eivlookup:among('set-a', 1, normalize-space(text()))",
+		)
+		// the same list again is the same table
+		expect(useWrittenLists('(some $code in $clUnits satisfies $code = normalize-space(.))', 'set-a', lists)).toBe(
+			"(eivlookup:among('set-a', 0, normalize-space(.)))",
+		)
+		// a variable that is no written list, a value that is more than an attribute or the text, and
+		// a test that goes on after the comparison stay as they are
+		for (const untouched of [
+			'some $code in $clOther satisfies $code = @unit',
+			'some $code in $clUnits satisfies $code = substring(@unit, 1, 3)',
+			'some $code in $clUnits satisfies $code = @unit or @free',
+			'some $code in $clUnits satisfies starts-with(@unit, $code)',
+			'every $code in $clUnits satisfies $code = @unit',
+		]) {
+			expect(useWrittenLists(untouched, 'set-a', lists)).toBe(untouched)
+		}
+	})
+})
+
+// A key is an index of XSLT: the rules of Peppol use one to ask whether a line number occurs
+// once (keys.ts).
+const KEY_RULES = `<?xml version="1.0" encoding="UTF-8"?>
+<schema xmlns="http://purl.oclc.org/dsdl/schematron" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" queryBinding="xslt2">
+	<ns prefix="t" uri="urn:test"/>
+	<xsl:key name="k_line" match="t:line" use="t:id"/>
+	<xsl:key name="k_tag" match="t:line | t:note" use="@tag"/>
+	<pattern>
+		<rule context="t:line">
+			<assert id="K-1" test="count(key('k_line', t:id)) = 1">The line number <value-of select="t:id"/> occurs <value-of select="count(key('k_line', t:id))"/> times.</assert>
+			<assert id="K-2" test="not(@tag) or count(key('k_tag', @tag)) = 1">The tag is used more than once.</assert>
+			<assert id="K-3" test="count(key('k_line', ('1', '3'))) = 3">The lines 1 and 3 are not three.</assert>
+		</rule>
+	</pattern>
+</schema>`
+
+describe('keys', () => {
+	it('answers key() from an index of the document, by any of the values asked for', async () => {
+		const document = parse(
+			`<list ${NS}><line tag="a"><id>1</id></line><line><id>2</id></line><line tag="b"><id>1</id></line><note tag="b"/><line><id>3</id></line></list>`,
+		)
+		const result = await validate(compileRules('keys', KEY_RULES), document)
+		expect(result.unevaluated).toEqual([])
+		expect(result.findings.map((finding) => `${finding.id} ${finding.location}: ${finding.message}`)).toEqual([
+			'K-1 /list/line[1]: The line number 1 occurs 2 times.',
+			'K-1 /list/line[3]: The line number 1 occurs 2 times.',
+			// a key over two kinds of element: the note shares the tag of the third line
+			'K-2 /list/line[3]: The tag is used more than once.',
+		])
+	})
+
+	it('turns key() into a call the engine knows, also inside the value of another', () => {
+		const keys = [
+			{ name: 'k_line', match: 't:line', use: 't:id' },
+			{ name: 'k_tag', match: 't:line', use: '@tag' },
+		]
+		expect(useKeys("count(key('k_line', t:id)) = 1", keys, 'set')).toBe('count(eivkey:nodes(0, t:id)) = 1')
+		expect(useKeys('key("k_tag", concat(@a, \')\'))/t:id', keys, 'set')).toBe("eivkey:nodes(1, concat(@a, ')'))/t:id")
+		expect(useKeys("key('k_line', key('k_tag', @tag)/t:id)", keys, 'set')).toBe('eivkey:nodes(0, eivkey:nodes(1, @tag)/t:id)')
+		expect(useKeys('count(t:monkey(1))', keys, 'set')).toBe('count(t:monkey(1))')
+	})
+
+	it('refuses a key the rule file does not declare', () => {
+		expect(() => compileRules('keys-without', KEY_RULES.replace('<xsl:key name="k_tag" match="t:line | t:note" use="@tag"/>', ''))).toThrow(
+			'Rule set keys-without asks for the key k_tag, which it does not declare',
+		)
+		expect(() => useKeys('key($name, 1)', [], 'set')).toThrow('in a way that is not supported')
+	})
+})
+
+// The engine takes any text of the form of a date for a date. The rules ask "castable as
+// xs:date" to find the ones that are none (repairs.ts).
+describe('dates that do not exist', () => {
+	const DATE_RULES = `<?xml version="1.0" encoding="UTF-8"?>
+<schema xmlns="http://purl.oclc.org/dsdl/schematron" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:u="utils" queryBinding="xslt2">
+	<ns prefix="t" uri="urn:test"/>
+	<ns prefix="u" uri="utils"/>
+	<xsl:function name="u:day" as="xs:string">
+		<xsl:param name="node"/>
+		<xsl:sequence select="string($node/t:day)"/>
+	</xsl:function>
+	<pattern>
+		<rule context="t:date">
+			<assert id="D-1" test="(string(.) castable as xs:date) and (string-length(.) = 10)">A date must be formatted YYYY-MM-DD.</assert>
+			<assert id="D-2" test="not(@until) or xs:date(@until) &gt;= xs:date('2026-01-01')">The end is before 2026.</assert>
+		</rule>
+		<rule context="t:wrapped">
+			<assert id="D-3" test="u:day(.) castable as xs:date">The day inside is no date.</assert>
+		</rule>
+	</pattern>
+</schema>`
+
+	it('are no dates, though they have the form of one', async () => {
+		const document = parse(
+			`<list ${NS}><date>2026-09-30</date><date>2026-09-31</date><date>2024-02-29</date><date>2026-02-29</date><date>2026-13-01</date><date>30.09.2026</date></list>`,
+		)
+		const result = await validate(compileRules('dates', DATE_RULES), document)
+		expect(result.unevaluated).toEqual([])
+		expect(result.findings.map((finding) => finding.location)).toEqual(['/list/date[2]', '/list/date[4]', '/list/date[5]', '/list/date[6]'])
+	})
+
+	it('cannot be compared: the rule counts as not evaluated, as with any value that is none', async () => {
+		const document = parse(`<list ${NS}><date until="2026-06-30">2026-01-01</date><date until="2025-06-30">2026-01-01</date><date until="2026-06-31">2026-01-01</date></list>`)
+		const result = await validate(compileRules('dates', DATE_RULES), document)
+		expect(result.findings.map((finding) => `${finding.id} ${finding.location}`)).toEqual(['D-2 /list/date[2]'])
+		expect(result.unevaluated.map((entry) => `${entry.id} ${entry.location}`)).toEqual(['D-2 /list/date[3]'])
+		expect(result.unevaluated[0]?.reason).toContain('is not a day of the calendar')
+	})
+
+	it('know the lengths of the months and the leap years', () => {
+		expect(['2026-01-31', '2026-04-30', '2024-02-29', '2000-02-29', '2026-12-31T23:59:59', 'no date at all', ''].map(dayExists)).toEqual(Array(7).fill(true))
+		expect(['2026-04-31', '2026-02-29', '1900-02-29', '2026-02-30', '2026-00-10', '2026-13-01', '2026-06-31T10:00:00'].map(dayExists)).toEqual(Array(7).fill(false))
+	})
+
+	it('a helper function may look into the document with the prefixes of the rule file', async () => {
+		const document = parse(`<list ${NS}><wrapped><day>2026-09-30</day></wrapped><wrapped><day>2026-09-31</day></wrapped></list>`)
+		const result = await validate(compileRules('dates', DATE_RULES), document)
+		expect(result.unevaluated).toEqual([])
+		expect(result.findings.map((finding) => `${finding.id} ${finding.location}`)).toEqual(['D-3 /list/wrapped[2]'])
+	})
+})
+
+// These run the rule files and schemas of Peppol, Order-X and ZUGFeRD 1.0 in /rules on invented
+// documents.
+describe('the rules of Peppol, Order-X and ZUGFeRD 1.0', { timeout: 120_000 }, () => {
+	const run = async (text: string) => {
+		const document = parse(text)
+		const report = await validateDocument(document, detect(document), new TextEncoder().encode(text), sourcesFromDisk)
+		return {
+			schemas: report.schemas.map((schema) => `${schema.id}: ${schema.findings.length}`),
+			sets: report.ruleSets.map((set) => `${set.title} ${set.version}: ${set.checks}`),
+			findings: report.findings.map((finding) => `${finding.severity} ${finding.id} ${finding.location}`),
+			messages: report.findings.map((finding) => finding.message),
+			unevaluated: report.unevaluated.length,
+			report,
+		}
+	}
+	// what an order has that Peppol's order does not know: the seller's VAT number and the VAT by rate
+	const OUTSIDE = ['fatal PEPPOL-T01-B07204 /Order/cac:SellerSupplierParty/cac:Party/cac:PartyTaxScheme', 'fatal PEPPOL-T01-B21702 /Order/cac:TaxTotal/cac:TaxSubtotal']
+
+	it('check a Peppol order: the schema, and the rules with the elements Peppol leaves out of an order', async () => {
+		const order = await run(fullUblOrder)
+		expect(order.schemas).toEqual(['ubl-2.1: 0'])
+		expect(order.sets).toEqual(['Peppol BIS 3 Order 3.0.17: 330'])
+		expect(order.findings).toEqual(OUTSIDE)
+		expect(order.messages[0]).toBe('Document MUST NOT contain elements not part of the data model.')
+		expect(order.unevaluated).toBe(0)
+	})
+
+	it('find a line number that occurs twice, with the key of the rule file', async () => {
+		const order = await run(fullUblOrder.replace('<cbc:ID>2</cbc:ID>', '<cbc:ID>1</cbc:ID>'))
+		expect(order.findings).toEqual([...OUTSIDE, 'fatal PEPPOL-T01-R001 /Order/cac:OrderLine[1]/cac:LineItem', 'fatal PEPPOL-T01-R001 /Order/cac:OrderLine[2]/cac:LineItem'])
+	})
+
+	it('find a currency in the totals that is not the order\'s, and a date that does not exist', async () => {
+		const currency = await run(fullUblOrder.replace('<cbc:PayableAmount currencyID="EUR">', '<cbc:PayableAmount currencyID="USD">'))
+		expect(currency.findings).toEqual([...OUTSIDE, 'fatal PEPPOL-T01-R003 /Order/cac:AnticipatedMonetaryTotal/cbc:PayableAmount'])
+		const date = await run(fullUblOrder.replace('<cbc:IssueDate>2026-12-01</cbc:IssueDate>', '<cbc:IssueDate>2026-11-31</cbc:IssueDate>'))
+		expect(date.findings).toEqual(['fatal PEPPOL-COMMON-R030 /Order/cbc:IssueDate', ...OUTSIDE])
+		// the schema says the same in its own words
+		expect(date.report.schemas[0]?.findings.map((finding) => finding.message)).toEqual(["Element 'cbc:IssueDate': '2026-11-31' is not a valid value of the atomic type 'xs:date'."])
+	})
+
+	it('check the other documents of Peppol, each against the version of UBL that Peppol names for it', async () => {
+		expect(await run(catalogue)).toMatchObject({ schemas: ['ubl-2.1: 0'], sets: ['Peppol BIS 3 Catalogue 3.0.17: 236'], findings: [], unevaluated: 0 })
+		expect(await run(orderResponse)).toMatchObject({ schemas: ['ubl-2.1: 0'], sets: ['Peppol BIS 3 Order Response 3.0.17: 124'], findings: [], unevaluated: 0 })
+		const cancellation = await run(orderCancellation)
+		expect(cancellation.schemas).toEqual(['ubl-2.3: 0'])
+		expect(cancellation.sets).toEqual(['Peppol BIS 3 Order Cancellation 3.0.17: 108'])
+		expect(cancellation.messages).toEqual([
+			"Element 'cbc:ProfileID' MUST be provided.",
+			"Element 'cbc:EndpointID' MUST be provided.",
+			"Element 'cbc:EndpointID' MUST be provided.",
+			"Element 'cac:PostalAddress' MUST be provided.",
+		])
+	})
+
+	it('check a Peppol invoice with the rules of the standard and those of Peppol', async () => {
+		const invoice = await run(
+			pairedUblInvoice.replace(
+				'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0',
+				'urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0',
+			),
+		)
+		expect(invoice.schemas).toEqual(['ubl-2.1: 0'])
+		expect(invoice.sets).toEqual(['EN 16931 1.3.17.1: 982', 'Peppol BIS Billing 3.0 3.0.22: 165'])
+		expect([...new Set(invoice.report.findings.map((finding) => `${finding.id} (${finding.ruleSet})`))]).toEqual([
+			'BR-CL-24 (en16931-ubl)',
+			'PEPPOL-EN16931-R001 (peppol-billing)',
+			'PEPPOL-EN16931-R007 (peppol-billing)',
+			'PEPPOL-EN16931-CL001 (peppol-billing)',
+			'PEPPOL-EN16931-CL008 (peppol-billing)',
+		])
+		expect(invoice.unevaluated).toBe(0)
+	})
+
+	it('check an Order-X order, whose rules have no numbers and are known by their wording', async () => {
+		const order = await run(orderX)
+		expect(order.schemas).toEqual(['orderx-comfort: 0'])
+		expect(order.sets).toEqual(['Order-X COMFORT 1.0: 124'])
+		expect(order.findings).toEqual(['fatal  /rsm:SCRDMCCBDACIOMessageStructure/rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeDelivery/ram:ShipToTradeParty'])
+		expect(order.messages).toEqual(["Element 'ram:PostalTradeAddress' must occur exactly 1 times."])
+		expect(groupFindings(order.report.findings).map((group) => [group.id, group.message, group.locations.length])).toEqual([
+			['', "Element 'ram:PostalTradeAddress' must occur exactly 1 times.", 1],
+		])
+	})
+
+	it('check a ZUGFeRD 1.0 invoice with the one rule file for all its profiles', async () => {
+		const invoice = await run(zugferd1Invoice())
+		expect(invoice.schemas).toEqual(['zugferd-1: 1'])
+		expect(invoice.report.schemas[0]?.findings[0]?.message).toBe(
+			"Element 'rsm:CrossIndustryDocument': Missing child element(s). Expected is ( rsm:SpecifiedSupplyChainTradeTransaction ).",
+		)
+		expect(invoice.sets).toEqual(['ZUGFeRD 1.0 1.0: 4235'])
+		expect(invoice.messages).toEqual(["Element 'ram:Name' must occur exactly 1 times.", "Element 'ram:IssueDateTime' must occur exactly 1 times."])
+		// two rules without a number at one place are two findings, each under its wording
+		expect(groupFindings(invoice.report.findings)).toHaveLength(2)
 	})
 })
 

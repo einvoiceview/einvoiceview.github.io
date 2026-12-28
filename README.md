@@ -37,6 +37,12 @@ What it does today:
 - checks a ZUGFeRD 2 or Factur-X invoice against the schema and the rules of its profile: MINIMUM,
   BASIC WL, BASIC, EN 16931 or EXTENDED, in the version ZUGFeRD 2.6 and Factur-X 1.10. For BASIC and
   EN 16931 that comes on top of the rules of the standard
+- checks a ZUGFeRD 1.0 invoice against its schema and rules
+- checks the documents of Peppol BIS 3 against the schema and the rules of Peppol: invoices and
+  credit notes (Peppol BIS Billing, on top of the rules of the standard), order, order response,
+  order agreement, order change, order cancellation, despatch advice, catalogue and the responses
+  to catalogue and invoice
+- checks an Order-X order against the schema and the rules of its profile
 - recalculates every invoice itself, to the cent and apart from the rules: each line from quantity
   and price, the sums, the VAT of each rate and the totals. The rules of EN 16931 allow some of
   these a difference of just under one currency unit and have no rule for a single line
@@ -79,14 +85,15 @@ rules.
 `npm run compare -- <folder>` checks the two invoice readers against each other on a collection
 that holds the same invoices in UBL and in CII, such as the XRechnung test suite.
 
-`npm run reference -- --en16931 <folder> --xrechnung <folder> --samples <folder> --facturx <folder>`
-checks the rule evaluator against a reference. The viewer evaluates the published Schematron rules itself, with
+`npm run reference -- --en16931 <folder> --xrechnung <folder> --samples <folder> --facturx <folder>
+--peppol <folder> --peppol-tests <folder> --orderx <folder> --zugferd1 <file>` checks the rule
+evaluator against a reference. The viewer evaluates the published Schematron rules itself, with
 the XPath engine [fontoxpath](https://github.com/FontoXML/fontoxpath). The reference is SaxonJS
 running the stylesheets that the rule publishers compile from the same rules. Both go over the
-unit tests of EN 16931, whole sample invoices and damaged copies of them, and have to report the
-same rules as failed. SaxonJS is not open source and is not part of the site; it is a development
-dependency for this one tool. The head of `tools/reference.ts` says where the four folders come
-from. Run it whenever the rule files, the evaluator or fontoxpath change.
+unit tests of EN 16931 and of Peppol, whole sample documents and damaged copies of them, and have
+to report the same rules as failed. SaxonJS is not open source and is not part of the site; it is a development
+dependency for this one tool. The head of `tools/reference.ts` says where each of these comes
+from; a rule set whose reference is not named is left out. Run it whenever the rule files, the evaluator or fontoxpath change.
 
 In Visual Studio, open `einvoiceview.slnx`. Build runs the type check, Start runs the development
 server.

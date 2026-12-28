@@ -5,11 +5,11 @@ import { Buffer } from 'node:buffer'
 import { expect, test, type Page } from '@playwright/test'
 import jsQR from 'jsqr'
 import { buildPdf } from '../tests/helpers/pdf.ts'
-import { catalogue, despatchAdvice, orderResponse } from '../tests/helpers/family.ts'
+import { catalogue, despatchAdvice, orderCancellation, orderResponse } from '../tests/helpers/family.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from '../tests/helpers/invoices.ts'
-import { fullUblOrder } from '../tests/helpers/orders.ts'
+import { fullUblOrder, orderX } from '../tests/helpers/orders.ts'
 import { extendedInvoice, minimumInvoice } from '../tests/helpers/profiles.ts'
-import { ciiInvoice, ublOrder } from '../tests/helpers/samples.ts'
+import { ciiInvoice, ublDocument, ublOrder, zugferd1Invoice } from '../tests/helpers/samples.ts'
 
 // Everything the browser complains about: script errors and refusals by the site's own policy.
 function watchProblems(page: Page): string[] {
@@ -182,18 +182,30 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await expect(schema).toContainText('Zeile 5', { timeout: 30_000 })
 	await expect(schema).toContainText("Element 'cbc:IssueDate': '01.12.2026' is not a valid value of the atomic type 'xs:date'.")
 
-	// there are no rules here for an order: its amounts are recalculated, and the tab says that this is all
+	// an order of Peppol BIS: its amounts are recalculated, then it is checked against Peppol's rules
+	// for an order. The invented one has two elements an order of Peppol does not know.
 	await page.locator('input[type=file]').setInputFiles(xmlFile('order.xml', fullUblOrder))
 	await expect(page.locator('.doc-type')).toHaveText('Bestellung')
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.recalculation .check-result')).toHaveText(/^Alle \d+ nachgerechneten Beträge stimmen\.$/)
-	await expect(page.locator('.validation .notice')).toHaveText(/^Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft[.] Der Viewer hat die Regeln von EN 16931, von XRechnung 3[.]0 und der Profile von ZUGFeRD 2 und Factur-X, aber nicht die für „.+“[.] Geprüft ist, was oben steht[.]$/)
+	await expect(summary).toContainText('2 Fehler', { timeout: 30_000 })
+	await expect(summary.locator('.check-scope').first()).toHaveText('Geprüft gegen XML-Schema UBL 2.1; Peppol BIS 3 Order, Regeln 3.0.17 (330 Prüfungen).')
+	await expect(page.locator('.finding-id')).toHaveText(['PEPPOL-T01-B07204', 'PEPPOL-T01-B21702'])
+	await expect(page.locator('.rule-findings .finding').first()).toContainText('/Order/cac:SellerSupplierParty/cac:Party/cac:PartyTaxScheme')
+	await expect(page.locator('.validation .notice')).toHaveCount(0)
 	await expect(page.locator('.plausibility')).toHaveCount(0)
-	await expect(page.locator('.check-rules')).toHaveCount(0)
 
-	// a document without amounts and without rules has no check at all
+	// a document without amounts is checked against its rules, with nothing to recalculate
 	await page.locator('input[type=file]').setInputFiles(xmlFile('lieferavis.xml', despatchAdvice))
 	await expect(page.locator('.doc-type')).toHaveText('Lieferavis')
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(summary).toContainText('7 Fehler', { timeout: 30_000 })
+	await expect(summary).toContainText('Peppol BIS 3 Despatch Advice, Regeln 3.0.17 (210 Prüfungen)')
+	await expect(page.locator('.recalculation')).toHaveCount(0)
+
+	// a document the viewer has neither amounts nor rules for has no check at all
+	await page.locator('input[type=file]').setInputFiles(xmlFile('mahnung.xml', ublDocument('Reminder')))
+	await expect(page.locator('.file-name')).toHaveText('mahnung.xml')
 	await expect(page.getByRole('tab', { name: 'Prüfung' })).toHaveCount(0)
 
 	expect(problems).toEqual([])
@@ -236,6 +248,56 @@ test('a ZUGFeRD invoice is checked against the schema and the rules of its profi
 	await expect(schema).toContainText('Zeile 15', { timeout: 30_000 })
 	await expect(schema).toContainText("Element 'ram:PostcodeCode': This element is not expected. Expected is ( ram:CountryID ).")
 	await expect(page.locator('.finding-fatal .finding-id').first()).toHaveText('XML-Schema ZUGFeRD / Factur-X MINIMUM 2.6.0 / 1.10.0')
+
+	expect(problems).toEqual([])
+})
+
+test('orders are checked against the rules of Peppol and Order-X, old invoices against those of ZUGFeRD 1.0', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	const summary = page.locator('.check-rules')
+	const scope = summary.locator('.check-scope').first()
+	const open = async (name: string, content: string) => {
+		await page.locator('input[type=file]').setInputFiles(xmlFile(name, content))
+		await expect(page.locator('.file-name')).toHaveText(name)
+		await page.getByRole('tab', { name: 'Prüfung' }).click()
+	}
+
+	// a Peppol order whose second line has the number of the first: the rule that asks for it uses a key
+	await open('bestellung-doppelt.xml', fullUblOrder.replace('<cbc:ID>2</cbc:ID>', '<cbc:ID>1</cbc:ID>'))
+	await expect(summary).toContainText('3 Fehler', { timeout: 30_000 })
+	await expect(scope).toHaveText('Geprüft gegen XML-Schema UBL 2.1; Peppol BIS 3 Order, Regeln 3.0.17 (330 Prüfungen).')
+	await expect(page.locator('.finding-id')).toHaveText(['PEPPOL-T01-B07204', 'PEPPOL-T01-B21702', 'PEPPOL-T01-R001'])
+	await expect(page.locator('.rule-findings .finding').last()).toContainText('unique within the order')
+
+	// an order cancellation: Peppol defines it on UBL 2.3
+	await open('storno.xml', orderCancellation)
+	await expect(scope).toHaveText('Geprüft gegen XML-Schema UBL 2.3; Peppol BIS 3 Order Cancellation, Regeln 3.0.17 (108 Prüfungen).', { timeout: 30_000 })
+
+	// a Peppol invoice: the rules of the standard, then those of Peppol
+	await open(
+		'peppol-rechnung.xml',
+		pairedUblInvoice.replace('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0', 'urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0'),
+	)
+	await expect(scope).toHaveText(
+		'Geprüft gegen XML-Schema UBL 2.1; EN 16931, Regeln 1.3.17.1 (982 Prüfungen); Peppol BIS Billing 3.0, Regeln 3.0.22 (165 Prüfungen).',
+		{ timeout: 30_000 },
+	)
+	await expect(page.locator('.finding-id')).toHaveText(['BR-CL-24', 'PEPPOL-EN16931-CL001', 'PEPPOL-EN16931-CL008', 'PEPPOL-EN16931-R001', 'PEPPOL-EN16931-R007'])
+
+	// an Order-X order: its rules have no numbers, so a finding stands under its wording alone
+	await open('order-x.xml', orderX)
+	await expect(summary).toContainText('1 Fehler', { timeout: 30_000 })
+	await expect(scope).toHaveText('Geprüft gegen XML-Schema Order-X COMFORT 1.0; Order-X COMFORT, Regeln 1.0 (124 Prüfungen).')
+	await expect(page.locator('.rule-findings .finding-message')).toHaveText(["Element 'ram:PostalTradeAddress' must occur exactly 1 times."])
+	await expect(page.locator('.rule-findings .finding-id')).toHaveCount(0)
+
+	// a ZUGFeRD 1.0 invoice that is cut short: the schema says so, and two rules
+	await open('zugferd1.xml', zugferd1Invoice())
+	await expect(summary).toContainText('3 Fehler', { timeout: 30_000 })
+	await expect(scope).toHaveText('Geprüft gegen XML-Schema ZUGFeRD 1.0; ZUGFeRD 1.0, Regeln 1.0 (4235 Prüfungen).')
+	await expect(page.locator('.schema-findings')).toContainText('Missing child element(s). Expected is ( rsm:SpecifiedSupplyChainTradeTransaction ).')
+	await expect(page.locator('.rule-findings .finding-message')).toHaveText(["Element 'ram:IssueDateTime' must occur exactly 1 times.", "Element 'ram:Name' must occur exactly 1 times."])
 
 	expect(problems).toEqual([])
 })
@@ -325,7 +387,7 @@ test('the viewer recalculates an invoice itself and finds cents the rules let pa
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(page.locator('.recalculation .check-result')).toHaveText('Alle 5 nachgerechneten Beträge stimmen.')
 	await expect(page.locator('.recalculation .check-scope')).toContainText('was sich bei diesem Dokument für sich prüfen lässt')
-	await expect(page.locator('.validation .notice')).toHaveText('Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft. Der Viewer hat die Regeln von EN 16931, von XRechnung 3.0 und der Profile von ZUGFeRD 2 und Factur-X, aber nicht die für „EN 16931 (2026)“. Geprüft ist, was oben steht.')
+	await expect(page.locator('.validation .notice')).toHaveText('Gegen XML-Schema und veröffentlichte Regeln ist dieses Dokument nicht geprüft. Der Viewer hat die Regeln von EN 16931, XRechnung 3.0, ZUGFeRD, Factur-X, Order-X und Peppol BIS 3, aber keine für „EN 16931 (2026)“. Geprüft ist, was oben steht.')
 	await expect(page.locator('.check-rules')).toHaveCount(0)
 	expect(problems).toEqual([])
 })

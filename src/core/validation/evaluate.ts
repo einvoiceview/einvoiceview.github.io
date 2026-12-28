@@ -7,6 +7,7 @@
 import { createDomFacade } from './dom-facade.ts'
 import { engine, LANGUAGE } from './engine.ts'
 import { prepare, type CompiledRules, type MessagePart, type Rule, type Severity } from './schematron.ts'
+import type { KeyContext } from './keys.ts'
 import type { OnceContext } from './shortcuts.ts'
 
 export interface Finding {
@@ -123,7 +124,9 @@ function documentOrder(document: Document): Map<Node, number> {
 
 function reason(error: unknown): string {
 	const text = error instanceof Error ? error.message : String(error)
-	return (text.split('\n')[0] ?? '').slice(0, 200)
+	const [first = '', second = ''] = text.split('\n')
+	// the engine names a helper of its own on one line and what that helper said on the next
+	return (first.trimEnd().endsWith(':') ? `${first.trim()} ${second.trim()}` : first).slice(0, 200)
 }
 
 export async function validate(rules: CompiledRules, document: Document): Promise<RuleSetResult> {
@@ -134,24 +137,57 @@ export async function validate(rules: CompiledRules, document: Document): Promis
 	let order: Map<Node, number> | null = null
 	let sliceStart = performance.now()
 
-	const plain = {
-		namespaceResolver: (prefix: string) => rules.namespaces[prefix] ?? null,
-		language: LANGUAGE,
-		moduleImports: rules.moduleImports,
+	// The nodes that the selections of a rule or of a key find, in document order. The engine gives
+	// the nodes of each selection in that order; where more than one finds something, the order
+	// across them is restored here, with one pass over the document instead of the engine's
+	// pairwise comparisons.
+	const inOrder = (found: Node[][]): Node[] => {
+		const filled = found.filter((nodes) => nodes.length > 0)
+		if (filled.length <= 1) return filled[0] ?? []
+		order ??= documentOrder(document)
+		const places = order
+		const place = (node: Node): number => places.get(node) ?? Number.MAX_SAFE_INTEGER
+		return [...new Set(filled.flat())].sort((a, b) => place(a) - place(b))
 	}
+	const selectAll = (selections: string[]): Node[] =>
+		inOrder(selections.map((selection) => engine.evaluateXPathToNodes<Node>(prepare(selection, rules, []), document, facade, null, settings)))
 
 	// The paths from the root of the document that the expressions share (shortcuts.ts): each is
 	// evaluated when an expression first asks for it, and its nodes are kept for this document.
+	// The same for the keys of the rule file (keys.ts): the index of a key is built when a rule
+	// first asks for it.
 	const kept = new Map<number, Node[]>()
 	const failed = new Map<number, unknown>()
+	const indexes = new Map<number, Map<string, Node[]>>()
 	let onceFailed = false
-	const context: OnceContext = {
+	const context: OnceContext & KeyContext = {
+		key(number, values) {
+			let index = indexes.get(number)
+			if (!index) {
+				const definition = rules.keys[number]
+				if (!definition) throw new Error(`The rule set ${rules.id} has no key with the number ${number}`)
+				const built = new Map<string, Node[]>()
+				const use = prepare(definition.use, rules, [])
+				for (const node of selectAll(definition.selections)) {
+					// a node stands once under each of its values
+					for (const value of new Set(engine.evaluateXPathToStrings(use, node, facade, null, settings))) {
+						const nodes = built.get(value)
+						if (nodes) nodes.push(node)
+						else built.set(value, [node])
+					}
+				}
+				indexes.set(number, built)
+				index = built
+			}
+			const entries = index
+			return inOrder(values.map((value) => entries.get(value) ?? []))
+		},
 		once(key) {
 			let nodes = kept.get(key)
 			if (nodes) return nodes
 			if (!failed.has(key)) {
 				try {
-					nodes = Object.freeze(engine.evaluateXPathToNodes<Node>(rules.once.trees[key]!, document, facade, null, plain)) as Node[]
+					nodes = Object.freeze(engine.evaluateXPathToNodes<Node>(rules.once.trees[key]!, document, facade, null, settings)) as Node[]
 					kept.set(key, nodes)
 					return nodes
 				} catch (error) {
@@ -162,7 +198,12 @@ export async function validate(rules: CompiledRules, document: Document): Promis
 			throw failed.get(key)
 		},
 	}
-	const options = { ...plain, currentContext: context }
+	const settings = {
+		namespaceResolver: (prefix: string) => rules.namespaces[prefix] ?? null,
+		language: LANGUAGE,
+		moduleImports: rules.moduleImports,
+		currentContext: context,
+	}
 
 	// Evaluates an expression of a rule at a node. First in the form that shares the paths from the
 	// root. A path taken out of an expression is evaluated to its end, where the engine inside the
@@ -171,16 +212,16 @@ export async function validate(rules: CompiledRules, document: Document): Promis
 	// meets. So when such a path fails, the expression is evaluated again as it was written, and
 	// that answer or that error counts.
 	const evaluate = <Result>(
-		run: (expression: string | Element, settings: typeof plain) => Result,
+		run: (expression: string | Element) => Result,
 		shared: string | Element,
 		asWritten: () => string | Element,
 	): Result => {
 		onceFailed = false
 		try {
-			return run(shared, options)
+			return run(shared)
 		} catch (error) {
 			if (!onceFailed) throw error
-			return run(asWritten(), plain)
+			return run(asWritten())
 		}
 	}
 
@@ -191,7 +232,7 @@ export async function validate(rules: CompiledRules, document: Document): Promis
 				if ('name' in part) return node.nodeName
 				try {
 					return evaluate(
-						(expression, settings) => engine.evaluateXPathToString(expression, node, facade, null, settings),
+						(expression) => engine.evaluateXPathToString(expression, node, facade, null, settings),
 						prepare(part.select, rules, rule.variables, true),
 						() => prepare(part.select, rules, rule.variables),
 					)
@@ -203,28 +244,13 @@ export async function validate(rules: CompiledRules, document: Document): Promis
 			.replace(/\s+/g, ' ')
 			.trim()
 
-	// The nodes a rule applies to, in document order. The engine gives the nodes of each
-	// alternative of the context in that order; where more than one alternative finds something,
-	// the order across them is restored here, with one pass over the document instead of the
-	// engine's pairwise comparisons.
-	const select = (rule: Rule): Node[] => {
-		const found = rule.selections
-			.map((selection) => engine.evaluateXPathToNodes<Node>(prepare(selection, rules, []), document, facade, null, plain))
-			.filter((nodes) => nodes.length > 0)
-		if (found.length <= 1) return found[0] ?? []
-		order ??= documentOrder(document)
-		const places = order
-		const place = (node: Node): number => places.get(node) ?? Number.MAX_SAFE_INTEGER
-		return [...new Set(found.flat())].sort((a, b) => place(a) - place(b))
-	}
-
 	for (const pattern of rules.patterns) {
 		// Within a pattern, a node is checked by the first rule whose context it matches.
 		const taken = new Set<Node>()
 		for (const rule of pattern.rules) {
 			let nodes: Node[]
 			try {
-				nodes = select(rule)
+				nodes = selectAll(rule.selections)
 			} catch (error) {
 				for (const check of rule.checks) {
 					unevaluated.push({ ruleSet: rules.id, id: check.id, location: '/', reason: reason(error) })
@@ -238,7 +264,7 @@ export async function validate(rules: CompiledRules, document: Document): Promis
 				for (const [index, check] of rule.checks.entries()) {
 					try {
 						const holds = evaluate(
-							(expression, settings) => engine.evaluateXPathToBoolean(expression, node, facade, null, settings),
+							(expression) => engine.evaluateXPathToBoolean(expression, node, facade, null, settings),
 							tests[index]!,
 							() => prepare(check.test, rules, rule.variables),
 						)

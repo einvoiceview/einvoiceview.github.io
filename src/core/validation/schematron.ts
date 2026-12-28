@@ -10,7 +10,17 @@
 // as data and its expressions are evaluated one by one (evaluate.ts).
 
 import { engine } from './engine.ts'
-import { keepDocument, LOOKUP_NAMESPACE, LOOKUP_PREFIX, registerLookups, useGivenDocuments } from './lookups.ts'
+import { KEY_NAMESPACE, KEY_PREFIX, readKeys, registerKeys, useKeys, type KeyDefinition } from './keys.ts'
+import {
+	keepDocument,
+	LOOKUP_NAMESPACE,
+	LOOKUP_PREFIX,
+	registerLookups,
+	registerWrittenLists,
+	useGivenDocuments,
+	useWrittenLists,
+	writtenList,
+} from './lookups.ts'
 import { EXACT_NAMESPACE, EXACT_PREFIX, registerHelpers, repairDecimals, repairNumbers } from './repairs.ts'
 import {
 	evaluateRootPathsOnce,
@@ -72,6 +82,8 @@ export interface CompiledRules {
 	prepared: Map<string, string | Element>
 	/** The paths that are evaluated once per document (shortcuts.ts). Filled along with `prepared`. */
 	once: OncePaths
+	/** The keys the rule file declares (keys.ts): which nodes each indexes, and by which value. */
+	keys: { selections: string[]; use: string }[]
 }
 
 function elementChildren(parent: Element): Element[] {
@@ -180,9 +192,18 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 	registerHelpers()
 	registerOnce()
 	registerLookups()
+	registerKeys()
+	registerWrittenLists()
 	for (const [address, content] of Object.entries(documents)) keepDocument(id, address, content)
-	// an expression of a rule as it is kept: with its lookups in other files and its numbers repaired
-	const expression = (written: string): string => repairNumbers(useGivenDocuments(written, id, (address) => Object.hasOwn(documents, address)))
+	let declaredKeys: KeyDefinition[] = []
+	// the code lists the rule file writes out into variables, by the name of the variable (lookups.ts)
+	const lists = new Map<string, string>()
+	// An expression of a rule as it is kept: with its lookups in other files, in lists that are
+	// written out and in keys, and its numbers repaired.
+	const expression = (written: string): string => {
+		const looked = useWrittenLists(useGivenDocuments(written, id, (address) => Object.hasOwn(documents, address)), id, lists)
+		return repairNumbers(useKeys(looked, declaredKeys, id))
+	}
 	const schema = new DOMParser().parseFromString(text, 'application/xml')
 	if (schema.documentElement.namespaceURI !== SCHEMATRON) throw new Error(`Rule set ${id} is not a Schematron file`)
 
@@ -201,6 +222,22 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 		[EXACT_PREFIX]: EXACT_NAMESPACE,
 		[ONCE_PREFIX]: ONCE_NAMESPACE,
 		[LOOKUP_PREFIX]: LOOKUP_NAMESPACE,
+		[KEY_PREFIX]: KEY_NAMESPACE,
+	}
+	declaredKeys = readKeys(schema)
+	// A variable of the schema or of a pattern counts as a list when its value is a list written
+	// out and no other variable has its name: a rule may set its own under the same name.
+	const names = new Map<string, Set<string>>()
+	for (const variable of Array.from(schema.getElementsByTagNameNS(SCHEMATRON, 'let'))) {
+		const name = variable.getAttribute('name') ?? ''
+		const inRule = (variable.parentNode as Element | null)?.localName === 'rule'
+		const values = names.get(name) ?? new Set()
+		values.add(inRule ? 'a variable of a rule' : (variable.getAttribute('value') ?? ''))
+		names.set(name, values)
+	}
+	for (const [name, values] of names) {
+		const list = values.size === 1 ? writtenList([...values][0]!) : null
+		if (list !== null) lists.set(name, list)
 	}
 	for (const declaration of Array.from(schema.getElementsByTagNameNS(SCHEMATRON, 'ns'))) {
 		namespaces[declaration.getAttribute('prefix') ?? ''] = declaration.getAttribute('uri') ?? ''
@@ -255,14 +292,12 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 		const others = [...functions.keys()]
 			.filter((other) => other !== prefix)
 			.map((other) => `import module namespace ${other} = "${namespaces[other]}";`)
-		engine.registerXQueryModule(
-			[
-				`module namespace ${prefix} = "${uri}";`,
-				...others,
-				`declare namespace ${EXACT_PREFIX} = "${EXACT_NAMESPACE}";`,
-				...declarations,
-			].join('\n'),
-		)
+		// A function may look into the document ("$cat/cbc:ID"), so it needs the prefixes the rule
+		// file declares. "xs" and "fn" a module knows by itself; the others' own are imported.
+		const declared = Object.entries(namespaces)
+			.filter(([name]) => name !== '' && name !== 'xs' && name !== 'fn' && !functions.has(name))
+			.map(([name, namespace]) => `declare namespace ${name} = "${namespace}";`)
+		engine.registerXQueryModule([`module namespace ${prefix} = "${uri}";`, ...others, ...declared, ...declarations].join('\n'))
 	}
 
 	let checkCount = 0
@@ -285,7 +320,8 @@ export function compileRules(id: string, text: string, includes: Record<string, 
 		})),
 	}))
 
-	return { id, namespaces, patterns, globals, moduleImports, checkCount, prepared: new Map(), once: { trees: [], keys: new Map() } }
+	const keys = declaredKeys.map((key) => ({ selections: contextToSelections(key.match).map(expression), use: expression(key.use) }))
+	return { id, namespaces, patterns, globals, moduleImports, checkCount, prepared: new Map(), once: { trees: [], keys: new Map() }, keys }
 }
 
 /**

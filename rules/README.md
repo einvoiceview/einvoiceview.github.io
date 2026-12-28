@@ -1,10 +1,12 @@
 # Rule files
 
-The validation rules that einvoiceview checks invoices against. They are published by the bodies
+The validation rules that einvoiceview checks documents against. They are published by the bodies
 that maintain the specifications, as Schematron files. The files here are unchanged copies. The
 viewer reads them as data and evaluates them itself (`src/core/validation`).
 
-Each set keeps its own license, which is not the license of einvoiceview.
+Each set keeps its own license or terms, which are not the license of einvoiceview. Most are under
+an open license. Two are not, and are said to be so below: the rules of Peppol, for which no
+license is stated, and those of ZUGFeRD 1.0, which come under terms of their publisher's own.
 
 ## en16931
 
@@ -47,6 +49,55 @@ EN 16931 under the numbers the standard gives them.
 A ZUGFeRD or Factur-X invoice does not say which version of the specification it was made for. The
 viewer measures every one against this version.
 
+## peppol
+
+The rules of Peppol BIS 3: one file for invoices and credit notes (Peppol BIS Billing 3.0,
+`PEPPOL-EN16931-UBL.sch`) and one for each other kind of document (`PEPPOLBIS-T01.sch` for the
+order, `T16` despatch advice, `T19` catalogue, `T58` catalogue response, `T71` message level
+response, `T76` order response, `T77` punch out, `T110` order agreement, `T111` invoice
+response, `T114` order change, `T115` order cancellation, `T116` order response advanced).
+
+- Source: OpenPeppol's documentation site, read on 28.12.2026.
+  <https://docs.peppol.eu/poacc/billing/3.0/>, file `files/PEPPOL-EN16931-UBL.sch`, and
+  <https://docs.peppol.eu/poacc/upgrade-3/>, archive `files/PEPPOLBIS-Upgrade-Schematron.zip`
+- Version: Peppol BIS Billing 3.0.21 with the hotfix 3.0.22 of 28.10.2026; the other documents in
+  release 3.0.17. Both are the releases of May 2026 and the ones in use. The next release of the
+  billing rules, 3.1.0, is published (<https://docs.peppol.eu/poacc/billing/3.0/2026-Q4/>) and is to
+  be used from 22.02.2027.
+- License: none is stated for these files. The specification they belong to says
+  (<https://docs.peppol.eu/poacc/billing/3.0/bis/>): "OpenPeppol AISBL holds the copyright of this
+  Peppol BIS ... This Peppol BIS document may not be modified, re-distribute, sold or repackaged in
+  any other way without the prior consent of OpenPeppol AISBL." The files are here for what they are
+  published for, the validation of documents, on the assumption that this use is permitted.
+  OpenPeppol was asked for its consent on 27.12.2026 and has not answered yet.
+
+## order-x
+
+The rules of Order-X, the order message that FeRD and FNFE-MPE publish beside ZUGFeRD and
+Factur-X, for its three profiles BASIC, COMFORT and EXTENDED. These rules have no numbers.
+
+- Source: the package "Order-X 1.0" of 13.04.2021,
+  <https://www.ferd-net.de/fileadmin/user_upload/FeRD/Downloads/orderx10en.zip>, folder
+  `04-XSD-UML-SCHEMATRON`
+- Version: 1.0
+- License: Apache License 2.0, see [order-x/LICENSE](order-x/LICENSE). The package says so in its
+  file `Disclaimer.txt`: "The Apache 2.0 license terms apply to the use of the Order-X technical
+  artifacts."
+
+## zugferd-1
+
+The rules of ZUGFeRD 1.0 of 2014, one file for the profiles BASIC, COMFORT and EXTENDED. These
+rules have no numbers.
+
+- Source: FeRD no longer offers the package of ZUGFeRD 1.0. The rule file is the copy in
+  <https://github.com/ZUGFeRD/mustangproject>, commit `f4732d2` of 27.12.2026, file
+  `validator/src/main/resources/ZUGFeRD_1p0.sch`. Its head carries FeRD's notice for "ZUGFeRD
+  Datenformat Version 1.0, 25.6.2014".
+- Version: 1.0
+- License: terms of FeRD's own, which stand at the head of the file: a right of use free of charge
+  and not to be revoked, including further development and combination with other products. They
+  are not one of the named open source licenses.
+
 ## kosit-validator-configuration
 
 The scenario file of the configuration that the KoSIT publishes for its validator, for XRechnung.
@@ -78,6 +129,17 @@ files.
   Copyright OASIS Open 2013. The notice under which they may be copied is in
   [schemas/ubl-2.1/NOTICE.txt](schemas/ubl-2.1/NOTICE.txt), taken word for word from the
   specification.
+
+  For the documents of Peppol BIS 3 that are defined on UBL 2.1 there are five more files of
+  `maindoc`: order, order response, despatch advice, catalogue and application response. They were
+  taken from <https://docs.oasis-open.org/ubl/os-UBL-2.1/xsdrt/maindoc/> on 28.12.2026, the same
+  edition as the others: the invoice file there is the one here.
+- `schemas/ubl-2.3`: OASIS Universal Business Language 2.3, for the three documents Peppol defines
+  on it: order change, order cancellation and order response (advanced). The three files of
+  `maindoc` and every file of `common` they import, from
+  <https://docs.oasis-open.org/ubl/os-UBL-2.3/xsdrt/> on 28.12.2026. Copyright OASIS Open
+  2001-2021. The notice is in [schemas/ubl-2.3/NOTICE.txt](schemas/ubl-2.3/NOTICE.txt), taken word
+  for word from the specification.
 - `schemas/cii-d16b`: UN/CEFACT Cross Industry Invoice, version 100.D16B with decoupled code
   lists. Copyright UN/CEFACT 2016. The notice under which they may be copied stands at the head of
   each file.
@@ -86,6 +148,13 @@ files.
   `facturx-extended`: the schema of each profile of ZUGFeRD 2 and Factur-X, from the same package
   and under the same license as the rules in `factur-x` above. Each is the Cross Industry Invoice
   cut down to what the profile uses.
+
+- `schemas/orderx-basic`, `orderx-comfort` and `orderx-extended`: the schema of each profile of
+  Order-X, from the same package and under the same license as the rules in `order-x` above.
+- `schemas/zugferd-1`: the schema of ZUGFeRD 1.0, four files. From
+  <https://github.com/phax/phive-rules>, commit `119795c`, folder
+  `phive-rules-zugferd/docs/1.0/schema`; the copy in the Mustang project is the same apart from
+  line ends. Under FeRD's terms for ZUGFeRD 1.0, as the rules in `zugferd-1` above.
 
 ## Updating
 

@@ -6,7 +6,7 @@
 		<meta name="referrer" content="no-referrer">
 		<meta name="color-scheme" content="light dark">
 		<title>Open, read and check XRechnung and ZUGFeRD | einvoiceview</title>
-		<meta name="description" content="Open an XRechnung, ZUGFeRD or Factur-X invoice in the browser, read it as a document and check it against the rules of EN 16931, XRechnung and ZUGFeRD. Free, no sign-up, no upload.">
+		<meta name="description" content="Open an XRechnung, ZUGFeRD or Factur-X invoice in the browser, read it as a document and check it against the rules of EN 16931, XRechnung, ZUGFeRD and Peppol. Free, no sign-up, no upload.">
 		<link rel="icon" href="/favicon.ico" sizes="32x32">
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -28,7 +28,8 @@
 				<p>
 					Open an XRechnung, a ZUGFeRD or Factur-X invoice, an order or another XML business
 					document. The viewer shows the content as a readable document, lists every file embedded
-					in a PDF and checks invoices against the rules of EN 16931, XRechnung and ZUGFeRD.
+					in a PDF and checks invoices and orders against the rules of EN 16931, XRechnung, ZUGFeRD,
+					Peppol and Order-X.
 				</p>
 				<p>No file at hand? The field below has three samples, and more files are listed under <a href="./test-data/">Test data</a>.</p>
 			</section>
@@ -69,18 +70,22 @@
 					digits of IBAN and Leitweg-ID, the form of VAT identification numbers, and whether dates
 					contradict each other. Whether the account or the number exists it cannot check.
 				</p>
-				<p>Invoices and credit notes it also checks, in this order, against</p>
+				<p>
+					After that it checks the document against its XML schema and against all published rules that
+					apply to it:
+				</p>
 				<ul>
-					<li>the XML schema: UBL 2.1 or CII D16B for an invoice under EN 16931, for ZUGFeRD 2 and Factur-X the schema of the profile,</li>
-					<li>for an invoice under EN 16931 all published rules of the standard,</li>
-					<li>for an XRechnung 3.0 also all rules of XRechnung. Errors, warnings and notes are graded there as in the KoSIT validator,</li>
-					<li>for ZUGFeRD 2 and Factur-X all rules of the profile, be it MINIMUM, BASIC WL, BASIC, EN 16931 or EXTENDED, in the version ZUGFeRD 2.6 and Factur-X 1.10.</li>
+					<li>EN 16931, in UBL and in CII,</li>
+					<li>XRechnung 3.0. Errors, warnings and notes are graded there as in the KoSIT validator,</li>
+					<li>ZUGFeRD 2 and Factur-X in every profile, be it MINIMUM, BASIC WL, BASIC, EN 16931 or EXTENDED, in the version ZUGFeRD 2.6 and Factur-X 1.10,</li>
+					<li>ZUGFeRD 1.0,</li>
+					<li>Peppol BIS Billing 3.0,</li>
+					<li>the other documents of Peppol BIS 3: order, order response, order agreement, order change, order cancellation, despatch advice, catalogue and the responses to catalogue and invoice,</li>
+					<li>Order-X in the profiles BASIC, COMFORT and EXTENDED.</li>
 				</ul>
 				<p>
-					Every finding names the number of the rule, its wording and the place in the document. For
-					ZUGFeRD 1 the viewer has no rules; it only recalculates such invoices. It does not check the
-					rules of Peppol itself. The result is an aid without warranty and replaces no tax or legal
-					advice.
+					Every finding gives the wording of the rule, its number where it has one, and the place in the
+					document. The result is an aid without warranty and replaces no tax or legal advice.
 				</p>
 
 				<h2>Frequent questions</h2>

@@ -17,7 +17,28 @@ const facturX = (name: string): { main: string; includes: Record<string, string>
 	documents: { [`FACTUR-X_${name}_codedb.xml`]: `factur-x/FACTUR-X_${name}_codedb.xml` },
 })
 
+// one file holds a rule set of Peppol, of Order-X and of ZUGFeRD 1.0
+const single = (path: string): { main: string; includes: Record<string, string> } => ({ main: path, includes: {} })
+const orderX = (name: string) => single(`order-x/SCRDMCCBDACIOMessageStructure_100pD20B_${name}.sch`)
+
 const FILES: Record<RuleSetId, { main: string; includes: Record<string, string>; documents?: Record<string, string> }> = {
+	'peppol-billing': single('peppol/PEPPOL-EN16931-UBL.sch'),
+	'peppol-t01': single('peppol/PEPPOLBIS-T01.sch'),
+	'peppol-t16': single('peppol/PEPPOLBIS-T16.sch'),
+	'peppol-t19': single('peppol/PEPPOLBIS-T19.sch'),
+	'peppol-t58': single('peppol/PEPPOLBIS-T58.sch'),
+	'peppol-t71': single('peppol/PEPPOLBIS-T71.sch'),
+	'peppol-t76': single('peppol/PEPPOLBIS-T76.sch'),
+	'peppol-t77': single('peppol/PEPPOLBIS-T77.sch'),
+	'peppol-t110': single('peppol/PEPPOLBIS-T110.sch'),
+	'peppol-t111': single('peppol/PEPPOLBIS-T111.sch'),
+	'peppol-t114': single('peppol/PEPPOLBIS-T114.sch'),
+	'peppol-t115': single('peppol/PEPPOLBIS-T115.sch'),
+	'peppol-t116': single('peppol/PEPPOLBIS-T116.sch'),
+	'orderx-basic': orderX('BASIC'),
+	'orderx-comfort': orderX('COMFORT'),
+	'orderx-extended': orderX('EXTENDED'),
+	'zugferd-1': single('zugferd-1/ZUGFeRD_1p0.sch'),
 	'facturx-minimum': facturX('MINIMUM'),
 	'facturx-basicwl': facturX('BASIC-WL'),
 	'facturx-basic': facturX('BASIC'),
