@@ -915,6 +915,38 @@ summary:focus-visible {
 	color: var(--muted);
 }
 
+/* The two parts of the check tab: the recalculation, and schema and rules */
+.check-title {
+	margin: 1.5rem 0 0.5rem;
+	font-size: 1.05rem;
+}
+
+.recalculation .check-title {
+	margin-top: 1rem;
+}
+
+.check-differs {
+	border-left-color: var(--code-attribute);
+}
+
+/* an amount of the invoice beside what the recalculation gives */
+.difference-amounts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 2rem;
+	margin: 0.3rem 0;
+}
+
+.difference-amounts dt {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+
+.difference-amounts dd {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
 /* the level the rule file gives a rule, where the finding is shown with another */
 .finding-published {
 	font-size: 0.85rem;

@@ -5,7 +5,7 @@ import { Buffer } from 'node:buffer'
 import { expect, test, type Page } from '@playwright/test'
 import { buildPdf } from '../tests/helpers/pdf.ts'
 import { catalogue, despatchAdvice, orderResponse } from '../tests/helpers/family.ts'
-import { pairedUblInvoice } from '../tests/helpers/invoices.ts'
+import { pairedCiiInvoice, pairedUblInvoice } from '../tests/helpers/invoices.ts'
 import { fullUblOrder } from '../tests/helpers/orders.ts'
 import { ciiInvoice, ublOrder } from '../tests/helpers/samples.ts'
 
@@ -157,7 +157,7 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 
 	// the check starts when its tab is opened, and loads the engine and the rules only then
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
-	const summary = page.locator('.check-summary')
+	const summary = page.locator('.check-rules')
 	await expect(summary).toContainText('2 Fehler', { timeout: 30_000 })
 	await expect(summary).toContainText('EN 16931, Regeln 1.3.17.1 (982 Prüfungen)')
 	await expect(summary).toContainText('XRechnung 3.0, Regeln 2.6.0 (77 Prüfungen)')
@@ -165,7 +165,7 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 
 	// the invented invoice breaks two rules: the type of its attachment and the missing business process
 	await expect(page.locator('.finding-id')).toHaveText(['BR-CL-24', 'PEPPOL-EN16931-R001'])
-	await expect(page.locator('.finding').first()).toContainText('/Invoice/cac:AdditionalDocumentReference')
+	await expect(page.locator('.rule-findings .finding').first()).toContainText('/Invoice/cac:AdditionalDocumentReference')
 
 	// coming back to the tab shows the same result without checking again
 	await page.getByRole('tab', { name: 'Beleg' }).click()
@@ -195,7 +195,7 @@ test('in an XRechnung a broken rule is as serious as the KoSIT validator makes i
 	const strangeUnit = pairedUblInvoice.replaceAll('unitCode="C62"', 'unitCode="QQQ"')
 	await page.locator('input[type=file]').setInputFiles(xmlFile('einheit.xml', strangeUnit))
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
-	const summary = page.locator('.check-summary')
+	const summary = page.locator('.check-rules')
 	await expect(summary).toContainText('2 Fehler, 1 Warnung', { timeout: 30_000 })
 	await expect(summary).toContainText(
 		'Fehler, Warnungen und Hinweise sind so eingestuft wie im Validator der KoSIT: Konfiguration XRechnung 3.0.2 vom 31.08.2026, Szenario „EN16931 XRechnung (UBL Invoice)“.',
@@ -217,6 +217,41 @@ test('in an XRechnung a broken rule is as serious as the KoSIT validator makes i
 	expect(problems).toEqual([])
 })
 
+test('the viewer recalculates an invoice itself and finds cents the rules let pass', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	// the VAT three cents too high, and every total follows it: no rule of EN 16931 objects
+	const cents = pairedUblInvoice.replaceAll('>36.10<', '>36.13<').replaceAll('>226.10<', '>226.13<')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('cent.xml', cents))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	const recalculation = page.locator('.recalculation')
+	// the recalculation needs no download and is there at once
+	await expect(recalculation.locator('.check-result')).toHaveText('1 von 10 nachgerechneten Beträgen weicht ab.')
+	const difference = recalculation.locator('.difference')
+	await expect(difference).toHaveCount(1)
+	await expect(difference.locator('.finding-severity')).toHaveText('Umsatzsteuer 19 %')
+	await expect(difference.locator('dd')).toHaveText(['36,13 €', '36,10 €', '+0,03 €'])
+	await expect(difference).toContainText('Bemessungsgrundlage × Steuersatz, einmal gerundet')
+	// the rules find what they found without the cents, and nothing about the VAT
+	await expect(page.locator('.check-rules')).toContainText('2 Fehler', { timeout: 30_000 })
+	await expect(page.locator('.finding-id')).toHaveText(['BR-CL-24', 'PEPPOL-EN16931-R001'])
+
+	// the invoice as it was: every amount follows
+	await page.locator('input[type=file]').setInputFiles(xmlFile('recht.xml', pairedUblInvoice))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(page.locator('.recalculation .check-result')).toHaveText('Alle 10 nachgerechneten Beträge stimmen.')
+	await expect(page.locator('.difference')).toHaveCount(0)
+
+	// an invoice the viewer has no rules for is recalculated all the same, as far as it stands on its own
+	await page.locator('input[type=file]').setInputFiles(xmlFile('extended.xml', pairedCiiInvoice.replace('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0', 'urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended')))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(page.locator('.recalculation .check-result')).toHaveText('Alle 5 nachgerechneten Beträge stimmen.')
+	await expect(page.locator('.recalculation .check-scope')).toContainText('was sich bei diesem Dokument für sich prüfen lässt')
+	await expect(page.locator('.validation .notice')).toHaveText('Für dieses Dokument hat der Viewer keine Regeln. Geprüft ist nur, was die Nachrechnung zeigt.')
+	await expect(page.locator('.check-rules')).toHaveCount(0)
+	expect(problems).toEqual([])
+})
+
 test('a visitor without a file can load three samples, and each is what its button says', async ({ page }) => {
 	const problems = watchProblems(page)
 	await page.goto('./')
@@ -229,7 +264,7 @@ test('a visitor without a file can load three samples, and each is what its butt
 	await expect(page.locator('.doc-type')).toHaveText('Rechnung')
 	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
-	await expect(page.locator('.check-summary')).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
+	await expect(page.locator('.check-rules')).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
 	// the result says what it is worth
 	await expect(page.locator('.check-disclaimer')).toHaveText(
 		'Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder rechtliche Beratung.',
@@ -242,14 +277,14 @@ test('a visitor without a file can load three samples, and each is what its butt
 	await expect(page.locator('.entries')).toContainText('factur-x.xml')
 	await expect(page.locator('.doc-number')).toContainText('R-2026-0815')
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
-	await expect(page.locator('.check-summary')).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
+	await expect(page.locator('.check-rules')).toContainText('Kein Verstoß gegen die geprüften Regeln gefunden.', { timeout: 30_000 })
 
 	// the one with faults opens with its check: two errors and a warning, the three that were put in
 	await page.reload()
 	await page.locator('.drop-samples').getByRole('button', { name: 'Rechnung mit Fehlern' }).click()
 	await expect(page.locator('.file-name')).toHaveText('beispiel-mit-fehlern.xml')
 	await expect(page.getByRole('tab', { name: 'Prüfung' })).toHaveAttribute('aria-selected', 'true')
-	await expect(page.locator('.check-summary')).toContainText('2 Fehler, 1 Warnung', { timeout: 30_000 })
+	await expect(page.locator('.check-rules')).toContainText('2 Fehler, 1 Warnung', { timeout: 30_000 })
 	await expect(page.locator('.finding-id')).toHaveText(['BR-CO-16', 'BR-DE-15', 'BR-CL-23'])
 
 	// the English page offers the same under English names
@@ -257,7 +292,7 @@ test('a visitor without a file can load three samples, and each is what its butt
 	await expect(page.locator('.drop-samples').getByRole('button')).toHaveText(['XRechnung', 'ZUGFeRD (PDF)', 'Invoice with errors'])
 	await page.locator('.drop-samples').getByRole('button', { name: 'Invoice with errors' }).click()
 	await expect(page.locator('.file-name')).toHaveText('sample-with-errors.xml')
-	await expect(page.locator('.check-summary')).toContainText('2 errors, 1 warning', { timeout: 30_000 })
+	await expect(page.locator('.check-rules')).toContainText('2 errors, 1 warning', { timeout: 30_000 })
 	expect(problems).toEqual([])
 })
 

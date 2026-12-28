@@ -16,6 +16,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import process from 'node:process'
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { recalculate, scopeOf } from '../src/core/invoice/recalculate.ts'
 import { LoadError, loadFile, type LoadedEntry } from '../src/core/load.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
 import { installDomParser } from './node-dom.ts'
@@ -78,6 +79,20 @@ function invoiceGaps(shown: string, entry: LoadedEntry): void {
 	const found = missing.length === 0 ? 'with number, date, parties, lines and amount due' : `without ${missing.join(', ')}`
 	count(`invoice in ${entry.detection.syntax} read ${found}`)
 	if (missing.length > 0) note('invoice read with gaps', `${shown}: no ${missing.join(', ')}`)
+}
+
+// What recalculating the amounts of an invoice gives: the viewer's own check, apart from the rules.
+function recalculation(shown: string, entry: LoadedEntry): void {
+	if (!entry.invoice || !entry.detection) return
+	const { checked, differences, scope } = recalculate(entry.invoice, scopeOf(entry.detection))
+	if (checked === 0) return count('recalculated: nothing to calculate with')
+	count(`recalculated (${scope}): ${differences.length === 0 ? 'every amount follows from the others' : 'amounts that do not follow'}`)
+	if (differences.length > 0) {
+		const described = differences
+			.slice(0, 4)
+			.map((entry) => `${entry.kind}${entry.line ? ` ${entry.line}` : ''}${entry.rate ? ` ${entry.rate}%` : ''} ${entry.stated} vs ${entry.calculated}${entry.lineByLine ? ' (line by line)' : ''}`)
+		note('amounts that do not follow', `${shown}: ${described.join('; ')}${differences.length > 4 ? `; and ${differences.length - 4} more` : ''}`)
+	}
 }
 
 function otherGaps(shown: string, entry: LoadedEntry): void {
@@ -160,6 +175,7 @@ for (const folder of folders) {
 				const known = main.detection !== null && main.detection.kind !== 'unknown'
 				count(`  in PDF: ${describe(main)}`)
 				invoiceGaps(shown, main)
+				recalculation(shown, main)
 				orderGaps(shown, main)
 				otherGaps(shown, main)
 				await checkInvoice(shown, main)
@@ -168,6 +184,7 @@ for (const folder of folders) {
 				const entry = file.entries[0]!
 				count(`XML file: ${describe(entry)}`)
 				invoiceGaps(shown, entry)
+				recalculation(shown, entry)
 				orderGaps(shown, entry)
 				otherGaps(shown, entry)
 				await checkInvoice(shown, entry)
@@ -187,8 +204,8 @@ for (const [key, value] of [...counts].sort(([a], [b]) => a.localeCompare(b))) {
 }
 for (const [key, list] of notes) {
 	console.log(`\n${key} (${list.length}):`)
-	for (const detail of list.slice(0, 25)) {
+	for (const detail of list.slice(0, Number(process.env.EIV_SURVEY_LIST ?? 25))) {
 		console.log(`  ${detail}`)
 	}
-	if (list.length > 25) console.log(`  and ${list.length - 25} more`)
+	if (list.length > Number(process.env.EIV_SURVEY_LIST ?? 25)) console.log(`  and ${list.length - Number(process.env.EIV_SURVEY_LIST ?? 25)} more`)
 }

@@ -5,6 +5,7 @@
 // and the page's lang attribute says which texts to use.
 
 import type { Detection, DocumentKind, Syntax } from './core/detect.ts'
+import type { DifferenceKind, Scope } from './core/invoice/recalculate.ts'
 import type { LoadedEntry } from './core/load.ts'
 import type { Severity } from './core/validation/schematron.ts'
 import type { SampleId } from './samples/index.ts'
@@ -20,6 +21,19 @@ export interface Messages {
 	samples: Record<SampleId, { label: string; fileName: string }>
 	print: string
 	checkDisclaimer: string
+	checkRulesTitle: string
+	checkNoRules: string
+	recalcTitle: string
+	recalcLead: Record<Scope, string>
+	recalcNothing: string
+	recalcClean(checked: number): string
+	recalcDifferences(count: number, checked: number): string
+	/** What an amount is, and what it is calculated from. `where` is the line or the VAT rate, already formatted. */
+	recalcKinds: Record<DifferenceKind, { label(where: string): string; from: string }>
+	recalcStated: string
+	recalcCalculated: string
+	recalcDifference: string
+	recalcLineByLine: string
 	loading: string
 	framed: string
 	errorUnsupported: string
@@ -81,6 +95,34 @@ const de: Messages = {
 	},
 	print: 'Drucken',
 	checkDisclaimer: 'Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder rechtliche Beratung.',
+	checkRulesTitle: 'Schema und Regeln',
+	checkNoRules: 'Für dieses Dokument hat der Viewer keine Regeln. Geprüft ist nur, was die Nachrechnung zeigt.',
+	recalcTitle: 'Nachrechnung',
+	recalcLead: {
+		full: 'Der Viewer rechnet die Beträge selbst nach, unabhängig von den Regeln und auf den Cent: jede Position aus Menge und Preis, die Summen, die Umsatzsteuer je Satz und die Gesamtbeträge.',
+		partial:
+			'Der Viewer rechnet nach, was sich bei diesem Dokument für sich prüfen lässt, unabhängig von den Regeln und auf den Cent: jede Position aus Menge und Preis, die Umsatzsteuer je Satz, die Steuersumme und den Bruttobetrag. Die übrigen Summen können Bestandteile haben, die der Viewer nicht liest.',
+	},
+	recalcNothing: 'Das Dokument enthält zu wenig Angaben, um Beträge nachzurechnen.',
+	recalcClean: (checked) => (checked === 1 ? 'Der nachgerechnete Betrag stimmt.' : 'Alle ' + checked + ' nachgerechneten Beträge stimmen.'),
+	recalcDifferences: (count, checked) =>
+		count + ' von ' + checked + (checked === 1 ? ' nachgerechneten Betrag' : ' nachgerechneten Beträgen') + (count === 1 ? ' weicht ab.' : ' weichen ab.'),
+	recalcKinds: {
+		lineNet: { label: (line) => 'Position ' + line + ': Nettobetrag', from: 'Menge × Preis je Einheit, zuzüglich Zuschläge, abzüglich Nachlässe der Position' },
+		lineSum: { label: () => 'Summe der Positionen', from: 'Nettobeträge aller Positionen' },
+		allowanceSum: { label: () => 'Summe der Nachlässe', from: 'Nachlässe auf Dokumentebene' },
+		chargeSum: { label: () => 'Summe der Zuschläge', from: 'Zuschläge auf Dokumentebene' },
+		netTotal: { label: () => 'Nettobetrag', from: 'Summe der Positionen − Nachlässe + Zuschläge' },
+		taxableAmount: { label: (rate) => 'Bemessungsgrundlage ' + rate, from: 'Positionen dieses Steuersatzes − Nachlässe + Zuschläge' },
+		vatAmount: { label: (rate) => 'Umsatzsteuer ' + rate, from: 'Bemessungsgrundlage × Steuersatz, einmal gerundet' },
+		vatTotal: { label: () => 'Umsatzsteuer gesamt', from: 'Umsatzsteuer aller Sätze' },
+		gross: { label: () => 'Bruttobetrag', from: 'Nettobetrag + Umsatzsteuer' },
+		due: { label: () => 'Zahlbetrag', from: 'Bruttobetrag − bereits gezahlt + Rundung' },
+	},
+	recalcStated: 'angegeben',
+	recalcCalculated: 'nachgerechnet',
+	recalcDifference: 'Abweichung',
+	recalcLineByLine: 'Der angegebene Betrag ergibt sich, wenn die Steuer je Position gerundet und dann addiert wird.',
 	loading: 'Die Datei wird gelesen.',
 	framed: 'Der Viewer läuft nicht innerhalb einer anderen Seite.',
 	errorUnsupported: 'Diese Datei ist weder ein PDF noch eine XML-Datei.',
@@ -178,6 +220,34 @@ const en: Messages = {
 	},
 	print: 'Print',
 	checkDisclaimer: 'The result is an aid without warranty and replaces no tax or legal advice.',
+	checkRulesTitle: 'Schema and rules',
+	checkNoRules: 'The viewer has no rules for this document. Only what the recalculation shows is checked.',
+	recalcTitle: 'Recalculation',
+	recalcLead: {
+		full: 'The viewer recalculates the amounts itself, apart from the rules and to the cent: every line from quantity and price, the sums, the VAT of each rate and the totals.',
+		partial:
+			'The viewer recalculates what can be checked on its own in this document, apart from the rules and to the cent: every line from quantity and price, the VAT of each rate, the VAT total and the total with VAT. The other sums can have parts the viewer does not read.',
+	},
+	recalcNothing: 'The document gives too little to recalculate any amount.',
+	recalcClean: (checked) => (checked === 1 ? 'The recalculated amount is right.' : 'All ' + checked + ' recalculated amounts are right.'),
+	recalcDifferences: (count, checked) =>
+		count + ' of ' + checked + (checked === 1 ? ' recalculated amount' : ' recalculated amounts') + (count === 1 ? ' differs.' : ' differ.'),
+	recalcKinds: {
+		lineNet: { label: (line) => 'Line ' + line + ': net amount', from: 'quantity × price per unit, plus charges, minus allowances of the line' },
+		lineSum: { label: () => 'Sum of the lines', from: 'net amounts of all lines' },
+		allowanceSum: { label: () => 'Sum of allowances', from: 'allowances on document level' },
+		chargeSum: { label: () => 'Sum of charges', from: 'charges on document level' },
+		netTotal: { label: () => 'Total without VAT', from: 'sum of the lines − allowances + charges' },
+		taxableAmount: { label: (rate) => 'Taxable amount ' + rate, from: 'lines of this rate − allowances + charges' },
+		vatAmount: { label: (rate) => 'VAT ' + rate, from: 'taxable amount × rate, rounded once' },
+		vatTotal: { label: () => 'VAT total', from: 'VAT of all rates' },
+		gross: { label: () => 'Total with VAT', from: 'total without VAT + VAT' },
+		due: { label: () => 'Amount due', from: 'total with VAT − paid + rounding' },
+	},
+	recalcStated: 'stated',
+	recalcCalculated: 'recalculated',
+	recalcDifference: 'difference',
+	recalcLineByLine: 'The stated amount is what rounding the VAT of each line and adding it up gives.',
 	loading: 'Reading the file.',
 	framed: 'The viewer does not run inside another page.',
 	errorUnsupported: 'This file is neither a PDF nor an XML file.',

@@ -7,6 +7,7 @@
 
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { describe, expect, it } from 'vitest'
+import { recalculate, scopeOf } from '../src/core/invoice/recalculate.ts'
 import { loadFile } from '../src/core/load.ts'
 import { validateDocument } from '../src/core/validation/index.ts'
 import { loadSample, SAMPLE_IDS, type SampleId } from '../src/samples/index.ts'
@@ -53,6 +54,17 @@ describe('the sample invoices', { timeout: 120_000 }, () => {
 		expect(report.ruleSets.map((set) => set.title)).toEqual(['EN 16931'])
 		expect(report.findings).toEqual([])
 		expect(report.unevaluated).toEqual([])
+	})
+
+	it('are recalculated to the cent: two without a difference, the third with its wrong amount due', async () => {
+		const differences = async (id: SampleId) => {
+			const { entry } = await open(id, 'sample')
+			const result = recalculate(entry.invoice!, scopeOf(entry.detection!))
+			return { scope: result.scope, checked: result.checked, differences: result.differences.map((found) => `${found.kind} ${found.stated} ${found.calculated}`) }
+		}
+		expect(await differences('xrechnung')).toEqual({ scope: 'full', checked: 10, differences: [] })
+		expect(await differences('zugferd')).toEqual({ scope: 'full', checked: 10, differences: [] })
+		expect(await differences('faulty')).toEqual({ scope: 'full', checked: 10, differences: ['due 262.10 226.10'] })
 	})
 
 	it('the one with faults: exactly the three that were put into it', async () => {

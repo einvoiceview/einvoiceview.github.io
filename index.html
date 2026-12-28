@@ -56,17 +56,24 @@
 				<p>Was ein Dokument ist, erkennt der Viewer an seinem Inhalt und nicht am Dateinamen.</p>
 
 				<h2>Was die Prüfung umfasst</h2>
-				<p>Für Rechnungen und Gutschriften nach EN 16931 gibt es den Reiter „Prüfung“. Er prüft in dieser Reihenfolge:</p>
+				<p>
+					Jede Rechnung hat den Reiter „Prüfung“. Dort rechnet der Viewer die Rechnung zuerst selbst nach,
+					auf den Cent: jede Position aus Menge und Preis, die Summen, die Umsatzsteuer je Satz und die
+					Gesamtbeträge. Das geschieht unabhängig von den Regeln, denn die Regeln der EN 16931 lassen bei
+					einigen Beträgen Abweichungen bis knapp unter einer Währungseinheit zu und sehen die einzelne
+					Position gar nicht an.
+				</p>
+				<p>Rechnungen und Gutschriften nach EN 16931 prüft er außerdem, in dieser Reihenfolge, gegen</p>
 				<ul>
 					<li>das XML-Schema der Syntax, UBL 2.1 oder CII D16B,</li>
 					<li>alle veröffentlichten Regeln der EN 16931,</li>
 					<li>bei einer XRechnung 3.0 zusätzlich alle Regeln der XRechnung. Fehler, Warnungen und Hinweise sind dort so eingestuft wie im Validator der KoSIT.</li>
 				</ul>
 				<p>
-					Jeder Verstoß steht mit der Nummer der Regel, ihrem Wortlaut und der Stelle im Dokument da. Nicht
-					geprüft werden ZUGFeRD 1, die ZUGFeRD-Profile MINIMUM, BASIC WL und EXTENDED und die eigenen
-					Regeln von Peppol. Das Ergebnis ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder
-					rechtliche Beratung.
+					Jeder Verstoß steht mit der Nummer der Regel, ihrem Wortlaut und der Stelle im Dokument da. Für
+					ZUGFeRD 1 und die ZUGFeRD-Profile MINIMUM, BASIC WL und EXTENDED hat der Viewer keine Regeln;
+					solche Rechnungen rechnet er nur nach. Die eigenen Regeln von Peppol prüft er nicht. Das Ergebnis
+					ist eine Hilfe ohne Gewähr und ersetzt keine steuerliche oder rechtliche Beratung.
 				</p>
 
 				<h2>Häufige Fragen</h2>

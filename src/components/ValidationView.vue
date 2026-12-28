@@ -4,17 +4,28 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue'
 import type { Detection } from '../core/detect.ts'
+import type { Invoice } from '../core/invoice/model.ts'
+import { recalculate, scopeOf } from '../core/invoice/recalculate.ts'
 import type { ValidationReport } from '../core/validation/index.ts'
+import { applicableRuleSets } from '../core/validation/rule-sets.ts'
 import { t } from '../i18n.ts'
+import { format } from '../view/index.ts'
+import { describeDifferences } from '../view/recalculation-view.ts'
 import { groupFindings, summarize } from '../view/validation-view.ts'
 
-// The check of an invoice against the published rules. It starts when the tab is opened, because
-// it needs a second or two and its own download, which a visitor who only reads should not pay.
+// The check of an invoice. Two things that do not depend on each other:
+//
+// - The recalculation of its amounts, the viewer's own. It is done at once.
+// - The check against the XML schema and the published rules, where the viewer has rules for the
+//   document. It starts when the tab is opened, because it needs a second or two and its own
+//   download, which a visitor who only reads should not pay.
 const props = defineProps<{
 	xml: Document
 	detection: Detection
 	/** The file as it was opened: the schema check reads it on its own. */
 	bytes: Uint8Array
+	/** The document as an invoice, for the recalculation. */
+	invoice: Invoice | null
 }>()
 
 type State = { status: 'running' } | { status: 'failed' } | { status: 'done'; report: ValidationReport }
@@ -23,6 +34,11 @@ const state = shallowRef<State>({ status: 'running' })
 
 // how many places of one rule are listed before the rest is summed up
 const SHOWN_PLACES = 5
+
+const hasRules = applicableRuleSets(props.detection).length > 0
+
+const recalculation = props.invoice ? recalculate(props.invoice, scopeOf(props.detection)) : null
+const differences = recalculation ? describeDifferences(recalculation.differences, props.invoice?.currency ?? null, t, format) : []
 
 const report = computed(() => (state.value.status === 'done' ? state.value.report : null))
 const groups = computed(() => (report.value ? groupFindings(report.value.findings) : []))
@@ -33,6 +49,7 @@ const errors = computed(() => counts.value.fatal + schemaFindings.value.length)
 const clean = computed(() => groups.value.length === 0 && schemaFindings.value.length === 0)
 
 onMounted(async () => {
+	if (!hasRules) return
 	try {
 		const { checkDocument } = await import('../validation.ts')
 		state.value = { status: 'done', report: await checkDocument(props.xml, props.detection, props.bytes) }
@@ -44,13 +61,55 @@ onMounted(async () => {
 
 <template>
 	<div class="validation">
-		<p v-if="state.status === 'running'" class="status" role="status">{{ t.checkRunning }}</p>
+		<section v-if="recalculation" class="recalculation">
+			<h3 class="check-title">{{ t.recalcTitle }}</h3>
+			<div
+				class="check-summary"
+				:class="{ 'check-clean': recalculation.checked > 0 && differences.length === 0, 'check-differs': differences.length > 0 }"
+			>
+				<p class="check-result">
+					<template v-if="recalculation.checked === 0">{{ t.recalcNothing }}</template>
+					<template v-else-if="differences.length === 0">{{ t.recalcClean(recalculation.checked) }}</template>
+					<template v-else>{{ t.recalcDifferences(differences.length, recalculation.checked) }}</template>
+				</p>
+				<p class="check-scope">{{ t.recalcLead[recalculation.scope] }}</p>
+			</div>
+			<ul v-if="differences.length > 0" class="check-findings">
+				<li v-for="(row, index) in differences" :key="index" class="finding finding-warning difference">
+					<p class="finding-head">
+						<span class="finding-severity">{{ row.label }}</span>
+					</p>
+					<dl class="difference-amounts">
+						<div>
+							<dt>{{ t.recalcStated }}</dt>
+							<dd>{{ row.stated }}</dd>
+						</div>
+						<div>
+							<dt>{{ t.recalcCalculated }}</dt>
+							<dd>{{ row.calculated }}</dd>
+						</div>
+						<div>
+							<dt>{{ t.recalcDifference }}</dt>
+							<dd>{{ row.difference }}</dd>
+						</div>
+					</dl>
+					<p class="sub">{{ row.from }}</p>
+					<p v-if="row.note" class="finding-message">{{ row.note }}</p>
+				</li>
+			</ul>
+		</section>
+
+		<h3 v-if="recalculation" class="check-title">{{ t.checkRulesTitle }}</h3>
+
+		<p v-if="!hasRules" class="notice">{{ t.checkNoRules }}</p>
+
+		<p v-else-if="state.status === 'running'" class="status" role="status">{{ t.checkRunning }}</p>
 
 		<p v-else-if="state.status === 'failed'" class="notice notice-error" role="alert">{{ t.checkFailed }}</p>
 
 		<template v-else-if="report">
 			<div
-				class="check-summary"
+				class="check-summary check-rules"
 				:class="{ 'check-clean': clean, 'check-errors': errors > 0 }"
 				role="status"
 			>
@@ -67,7 +126,6 @@ onMounted(async () => {
 				<p v-if="report.levels" class="check-scope check-levels">
 					{{ t.checkLevels(report.levels.product, report.levels.release, report.levels.scenario) }}
 				</p>
-				<p class="check-scope check-disclaimer">{{ t.checkDisclaimer }}</p>
 			</div>
 
 			<section v-if="report.schema && schemaFindings.length > 0" class="finding finding-fatal">
@@ -84,7 +142,7 @@ onMounted(async () => {
 				</ul>
 			</section>
 
-			<ul v-if="groups.length > 0" class="check-findings">
+			<ul v-if="groups.length > 0" class="check-findings rule-findings">
 				<li v-for="group in groups" :key="`${group.ruleSet} ${group.id}`" class="finding" :class="`finding-${group.severity}`">
 					<p class="finding-head">
 						<span class="finding-severity">{{ t.severity[group.severity] }}</span>
@@ -115,5 +173,7 @@ onMounted(async () => {
 				</ul>
 			</section>
 		</template>
+
+		<p class="check-scope check-disclaimer">{{ t.checkDisclaimer }}</p>
 	</div>
 </template>

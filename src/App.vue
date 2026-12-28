@@ -35,8 +35,11 @@ const dragging = ref(false)
 const file = computed(() => (state.value.status === 'loaded' ? state.value.file : null))
 const entry = computed<LoadedEntry | null>(() => file.value?.entries[selected.value] ?? null)
 
-// The check is offered where there are published rules for what the document says it is.
-const checkable = computed(() => !!entry.value?.detection && applicableRuleSets(entry.value.detection).length > 0)
+// The check is offered for every invoice, whose amounts the viewer recalculates, and for any
+// document there are published rules for.
+const checkable = computed(
+	() => !!entry.value?.detection && (!!entry.value.invoice || applicableRuleSets(entry.value.detection).length > 0),
+)
 
 // What cannot be shown as a document is shown as text, up to this many characters.
 const PLAIN_TEXT_LIMIT = 200_000
@@ -252,6 +255,7 @@ onBeforeUnmount(() => {
 					:xml="entry.xml.document"
 					:detection="entry.detection"
 					:bytes="entry.bytes"
+					:invoice="entry.invoice ?? null"
 				/>
 				<XmlSource v-else :key="`source-${selected}`" :xml="entry.xml.document" />
 			</template>
