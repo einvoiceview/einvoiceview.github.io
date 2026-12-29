@@ -302,6 +302,49 @@ test('orders are checked against the rules of Peppol and Order-X, old invoices a
 	expect(problems).toEqual([])
 })
 
+test('the check starts by itself, and its tab says how many errors and warnings there are', async ({ page }) => {
+	const problems = watchProblems(page)
+	await page.goto('./')
+	const tab = page.getByRole('tab', { name: 'Prüfung' })
+
+	// an invoice that breaks two rules: the number is there without the tab being opened
+	await page.locator('input[type=file]').setInputFiles(xmlFile('xrechnung.xml', pairedUblInvoice))
+	await expect(tab).toHaveText('Prüfung (2)', { timeout: 30_000 })
+	await expect(tab).toHaveAttribute('title', '2 Fehler und Warnungen')
+	await expect(tab).toHaveAttribute('aria-selected', 'false')
+	await expect(page.locator('.validation')).toHaveCount(0)
+	// opened, the tab shows the result at once: nothing is checked a second time
+	await tab.click()
+	await expect(page.locator('.check-rules')).toContainText('2 Fehler')
+	await expect(page.locator('.finding-id')).toHaveText(['BR-CL-24', 'PEPPOL-EN16931-R001'])
+
+	// an invoice without a fault
+	await page.locator('input[type=file]').setInputFiles(xmlFile('extended.xml', extendedInvoice))
+	await expect(tab).toHaveText('Prüfung (0)', { timeout: 30_000 })
+	await expect(tab).toHaveAttribute('title', 'Keine Fehler und keine Warnungen')
+
+	// the number adds up all the tab lists: here one amount that does not follow, two rules broken
+	// as errors and one as a warning. (The samples are offered while no file is open.)
+	await page.reload()
+	await page.locator('.drop-samples').getByRole('button', { name: 'Rechnung mit Fehlern' }).click()
+	await expect(tab).toHaveText('Prüfung (4)', { timeout: 30_000 })
+	await expect(page.locator('.difference')).toHaveCount(1)
+	await expect(page.locator('.check-rules')).toContainText('2 Fehler, 1 Warnung')
+
+	// an order, with the rules of Peppol
+	await page.locator('input[type=file]').setInputFiles(xmlFile('order.xml', fullUblOrder))
+	await expect(tab).toHaveText('Prüfung (2)', { timeout: 30_000 })
+
+	// the English page says the same in English
+	await page.goto('./en/')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('xrechnung.xml', pairedUblInvoice))
+	const check = page.getByRole('tab', { name: 'Check' })
+	await expect(check).toHaveText('Check (2)', { timeout: 30_000 })
+	await expect(check).toHaveAttribute('title', '2 errors and warnings')
+
+	expect(problems).toEqual([])
+})
+
 test('in an XRechnung a broken rule is as serious as the KoSIT validator makes it', async ({ page }) => {
 	const problems = watchProblems(page)
 	await page.goto('./')

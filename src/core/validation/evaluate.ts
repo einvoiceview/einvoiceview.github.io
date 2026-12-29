@@ -43,7 +43,22 @@ export interface RuleSetResult {
 	unevaluated: Unevaluated[]
 }
 
-const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+/**
+ * Lets whoever started a check call it off: a check of a long document runs for seconds, and
+ * the document may be closed meanwhile. Set `cancelled` and the check stops at its next pause.
+ */
+export interface Cancellation {
+	cancelled: boolean
+}
+
+/** What a check that was called off ends with. */
+export class Cancelled extends Error {
+	constructor() {
+		super('The check was called off')
+	}
+}
+
+const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 /** Evaluating can take a second or more. This long it runs before it lets the page breathe. */
 const SLICE_MILLISECONDS = 40
@@ -129,7 +144,11 @@ function reason(error: unknown): string {
 	return (first.trimEnd().endsWith(':') ? `${first.trim()} ${second.trim()}` : first).slice(0, 200)
 }
 
-export async function validate(rules: CompiledRules, document: Document): Promise<RuleSetResult> {
+export async function validate(rules: CompiledRules, document: Document, cancellation?: Cancellation): Promise<RuleSetResult> {
+	const pause = async (): Promise<void> => {
+		await breathe()
+		if (cancellation?.cancelled) throw new Cancelled()
+	}
 	const findings: Finding[] = []
 	const unevaluated: Unevaluated[] = []
 	const facade = createDomFacade()

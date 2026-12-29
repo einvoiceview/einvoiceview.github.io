@@ -13,9 +13,8 @@ import InvoiceView from './components/invoice/InvoiceView.vue'
 import OrderView from './components/invoice/OrderView.vue'
 import XmlOutline from './components/XmlOutline.vue'
 import XmlSource from './components/XmlSource.vue'
-import { recalculate, scopeOfOrder } from './core/invoice/recalculate.ts'
+import { useCheck } from './check.ts'
 import { hasDocumentView, LoadError, loadFile, type LoadedEntry, type LoadedFile } from './core/load.ts'
-import { applicableRuleSets } from './core/validation/rule-sets.ts'
 import { t } from './i18n.ts'
 import { loadPdfJs } from './pdfjs.ts'
 import type { SampleId } from './samples/index.ts'
@@ -38,14 +37,31 @@ const file = computed(() => (state.value.status === 'loaded' ? state.value.file 
 const isSample = computed(() => state.value.status === 'loaded' && state.value.sample)
 const entry = computed<LoadedEntry | null>(() => file.value?.entries[selected.value] ?? null)
 
+// The check of the document that is shown. It starts by itself (check.ts).
+const { check, start: startCheck } = useCheck(entry)
+
 // The check is offered for every invoice, whose amounts the viewer recalculates, for an order that
 // has amounts to recalculate, and for any document there are published rules for.
 const checkable = computed(() => {
-	const current = entry.value
-	if (!current?.detection) return false
-	if (current.invoice || applicableRuleSets(current.detection).length > 0) return true
-	return !!current.order && recalculate(current.order, scopeOfOrder(current.detection)).checked > 0
+	const found = check.value
+	if (!found) return false
+	if (entry.value?.invoice || found.rules.status !== 'none') return true
+	return !!entry.value?.order && (found.recalculation?.checked ?? 0) > 0
 })
+
+// The name of the check's tab says how many errors and warnings there are, once that is known.
+const checkTab = computed(() => {
+	const found = check.value
+	if (!found) return { label: t.viewCheck, title: undefined }
+	if (found.count !== null) return { label: t.viewCheckCount(found.count), title: t.viewCheckCountTitle(found.count) }
+	return { label: found.rules.status === 'running' ? t.viewCheckRunning : t.viewCheck, title: undefined }
+})
+
+// Opening the tab starts the check of a file that was too large to be checked unasked.
+function openCheck(): void {
+	view.value = 'check'
+	startCheck()
+}
 
 // What cannot be shown as a document is shown as text, up to this many characters.
 const PLAIN_TEXT_LIMIT = 200_000
@@ -87,7 +103,7 @@ async function open(input: File): Promise<void> {
 // its check, which is what its button promises.
 async function openSample(id: SampleId): Promise<void> {
 	const shown = await show(t.samples[id].fileName, async () => (await import('./samples/index.ts')).loadSample(id), true)
-	if (shown && id === 'faulty' && checkable.value) view.value = 'check'
+	if (shown && id === 'faulty' && checkable.value) openCheck()
 }
 
 // A document that the viewer can lay out is shown that way first, any other as its outline.
@@ -220,9 +236,10 @@ onBeforeUnmount(() => {
 						role="tab"
 						class="tab"
 						:aria-selected="view === 'check'"
-						@click="view = 'check'"
+						:title="checkTab.title"
+						@click="openCheck"
 					>
-						{{ t.viewCheck }}
+						{{ checkTab.label }}
 					</button>
 				</div>
 
@@ -256,15 +273,7 @@ onBeforeUnmount(() => {
 					:detection="entry.detection"
 				/>
 				<XmlOutline v-else-if="view === 'outline'" :key="`outline-${selected}`" :xml="entry.xml.document" />
-				<ValidationView
-					v-else-if="view === 'check'"
-					:key="`check-${selected}`"
-					:xml="entry.xml.document"
-					:detection="entry.detection"
-					:bytes="entry.bytes"
-					:invoice="entry.invoice ?? null"
-					:order="entry.order ?? null"
-				/>
+				<ValidationView v-else-if="view === 'check' && check" :key="`check-${selected}`" :detection="entry.detection" :check="check" />
 				<XmlSource v-else :key="`source-${selected}`" :xml="entry.xml.document" />
 			</template>
 

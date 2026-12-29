@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Alexander Graef
 
 import type { Detection } from '../detect.ts'
-import { validate, type Finding, type Unevaluated } from './evaluate.ts'
+import { Cancelled, validate, type Cancellation, type Finding, type Unevaluated } from './evaluate.ts'
 import { applyLevels, readConfiguration, scenarioOf, type LevelConfiguration } from './levels.ts'
 import {
 	applicableRuleSets,
@@ -18,7 +18,7 @@ import {
 import type { SchemaFiles, SchemaFinding } from './schema.ts'
 import { compileRules, type CompiledRules } from './schematron.ts'
 
-export type { Finding, Unevaluated } from './evaluate.ts'
+export { Cancelled, type Cancellation, type Finding, type Unevaluated } from './evaluate.ts'
 export type { Severity } from './schematron.ts'
 export {
 	applicableRuleSets,
@@ -106,7 +106,17 @@ function levelConfiguration(load: Sources['levels']): Promise<LevelConfiguration
  * Checks a document against every rule set that applies to it. The report is empty of rule sets
  * when none applies; that is not the same as a document without findings.
  */
-export async function validateDocument(document: Document, detection: Detection, bytes: Uint8Array, sources: Sources): Promise<ValidationReport> {
+export async function validateDocument(
+	document: Document,
+	detection: Detection,
+	bytes: Uint8Array,
+	sources: Sources,
+	cancellation?: Cancellation,
+): Promise<ValidationReport> {
+	// between the steps, each of which may have waited for a download
+	const proceed = (): void => {
+		if (cancellation?.cancelled) throw new Cancelled()
+	}
 	const report: ValidationReport = { schemas: [], ruleSets: [], findings: [], unevaluated: [], levels: null }
 	const schemaIds = applicableSchemas(detection)
 	if (schemaIds.length > 0) {
@@ -116,7 +126,9 @@ export async function validateDocument(document: Document, detection: Detection,
 		const said = new Set<string>()
 		const schemaKey = (finding: SchemaFinding): string => `${finding.line} ${finding.message}`
 		for (const schemaId of schemaIds) {
-			const found = validateSchema(schemaId, await sources.schema(schemaId), bytes)
+			const files = await sources.schema(schemaId)
+			proceed()
+			const found = validateSchema(schemaId, files, bytes)
 			report.schemas.push({ ...SCHEMAS[schemaId], findings: found.filter((finding) => !said.has(schemaKey(finding))) })
 			for (const finding of found) said.add(schemaKey(finding))
 		}
@@ -129,7 +141,8 @@ export async function validateDocument(document: Document, detection: Detection,
 	const skippedKey = (entry: Unevaluated): string => [entry.id, entry.location].join('\n')
 	for (const id of applicableRuleSets(detection)) {
 		const set = await rules(id, sources.rules)
-		const result = await validate(set, document)
+		proceed()
+		const result = await validate(set, document, cancellation)
 		report.ruleSets.push({ ...RULE_SETS[id], checks: set.checkCount })
 		// compared with what the sets before this one found: a rule may name one place twice on its own
 		const reported = new Set(report.findings.map(findingKey))

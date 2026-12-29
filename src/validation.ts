@@ -6,7 +6,16 @@
 // visitor opens the check, so that reading an invoice does not wait for it.
 
 import type { Detection } from './core/detect.ts'
-import { validateDocument, type RuleSetId, type RuleSource, type SchemaFiles, type SchemaId, type Sources, type ValidationReport } from './core/validation/index.ts'
+import {
+	validateDocument,
+	type Cancellation,
+	type RuleSetId,
+	type RuleSource,
+	type SchemaFiles,
+	type SchemaId,
+	type Sources,
+	type ValidationReport,
+} from './core/validation/index.ts'
 
 // The rule files travel as text inside the site's own scripts: the page may open no connection,
 // so it cannot fetch them.
@@ -92,13 +101,14 @@ const sources: Sources = {
 	levels: () => text(import('../rules/kosit-validator-configuration/scenarios.xml?raw')),
 }
 
-// One check per document: coming back to the tab shows the result that is already there.
+// One check per document: coming back to a document shows the result that is already there. A
+// check that was called off or failed is forgotten, so that the next one starts anew.
 const reports = new WeakMap<Document, Promise<ValidationReport>>()
 
-export function checkDocument(document: Document, detection: Detection, bytes: Uint8Array): Promise<ValidationReport> {
+export function checkDocument(document: Document, detection: Detection, bytes: Uint8Array, cancellation?: Cancellation): Promise<ValidationReport> {
 	let report = reports.get(document)
 	if (!report) {
-		report = validateDocument(document, detection, bytes, sources)
+		report = validateDocument(document, detection, bytes, sources, cancellation)
 		reports.set(document, report)
 		report.catch(() => reports.delete(document))
 	}

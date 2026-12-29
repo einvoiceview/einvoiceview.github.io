@@ -2,65 +2,34 @@
 <!-- Copyright (C) 2026 Alexander Graef -->
 
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed } from 'vue'
+import type { Check } from '../check.ts'
 import type { Detection } from '../core/detect.ts'
-import type { Invoice } from '../core/invoice/model.ts'
-import { checkPlausibility } from '../core/invoice/plausibility.ts'
-import { recalculate, scopeOf, scopeOfOrder } from '../core/invoice/recalculate.ts'
-import type { Order } from '../core/order/model.ts'
-import type { ValidationReport } from '../core/validation/index.ts'
-import { applicableRuleSets } from '../core/validation/rule-sets.ts'
 import { kindLabel, t } from '../i18n.ts'
-import { format } from '../view/index.ts'
-import { describeRemarks } from '../view/plausibility-view.ts'
-import { describeDifferences } from '../view/recalculation-view.ts'
 import { groupFindings, summarize } from '../view/validation-view.ts'
 
-// The check of a document. Things that do not depend on each other:
+// The check of a document, as the page has worked it out (check.ts). Things that do not depend
+// on each other:
 //
-// - The recalculation of the amounts of an invoice or an order, the viewer's own. It is done at once.
-// - For an invoice, a look at identifiers and dates that can be judged on their own. Also at once.
+// - The recalculation of the amounts of an invoice or an order, the viewer's own.
+// - For an invoice, a look at identifiers and dates that can be judged on their own.
 // - The check against the XML schema and the published rules, where the viewer has rules for the
-//   document. It starts when the tab is opened, because it needs a second or two and its own
-//   download, which a visitor who only reads should not pay.
+//   document. It starts when the document is opened and may still run when this is shown.
 const props = defineProps<{
-	xml: Document
 	detection: Detection
-	/** The file as it was opened: the schema check reads it on its own. */
-	bytes: Uint8Array
-	/** The document as an invoice or as an order, for the viewer's own checks. */
-	invoice: Invoice | null
-	order: Order | null
+	check: Check
 }>()
-
-type State = { status: 'running' } | { status: 'failed' } | { status: 'done'; report: ValidationReport }
-
-const state = shallowRef<State>({ status: 'running' })
 
 // how many places of one rule are listed before the rest is summed up
 const SHOWN_PLACES = 5
 
-const hasRules = applicableRuleSets(props.detection).length > 0
+const recalculation = computed(() => props.check.recalculation)
+const differences = computed(() => props.check.differences)
+const plausibility = computed(() => props.check.plausibility)
+const remarks = computed(() => props.check.remarks)
+const rules = computed(() => props.check.rules)
 
-const recalculation = props.invoice
-	? recalculate(props.invoice, scopeOf(props.detection))
-	: props.order
-		? recalculate(props.order, scopeOfOrder(props.detection))
-		: null
-const currency = props.invoice?.currency ?? props.order?.currency ?? null
-const differences = recalculation ? describeDifferences(recalculation.differences, currency, t, format) : []
-
-// the day on the visitor's calendar, for the question whether an invoice is dated in the future
-function today(): string {
-	const now = new Date()
-	const two = (value: number): string => String(value).padStart(2, '0')
-	return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
-}
-
-const plausibility = props.invoice ? checkPlausibility(props.invoice, today()) : null
-const remarks = plausibility ? describeRemarks(plausibility.remarks, t, format) : []
-
-const report = computed(() => (state.value.status === 'done' ? state.value.report : null))
+const report = computed(() => (rules.value.status === 'done' ? rules.value.report : null))
 const groups = computed(() => (report.value ? groupFindings(report.value.findings) : []))
 const counts = computed(() => summarize(report.value?.findings ?? []))
 // the schemas the document breaks; an invoice of a ZUGFeRD profile can have two to meet
@@ -69,16 +38,6 @@ const schemaFindings = computed(() => brokenSchemas.value.reduce((sum, schema) =
 // a breach of the schema is an error like a broken rule
 const errors = computed(() => counts.value.fatal + schemaFindings.value)
 const clean = computed(() => groups.value.length === 0 && schemaFindings.value === 0)
-
-onMounted(async () => {
-	if (!hasRules) return
-	try {
-		const { checkDocument } = await import('../validation.ts')
-		state.value = { status: 'done', report: await checkDocument(props.xml, props.detection, props.bytes) }
-	} catch {
-		state.value = { status: 'failed' }
-	}
-})
 </script>
 
 <template>
@@ -141,11 +100,11 @@ onMounted(async () => {
 
 		<h3 v-if="recalculation" class="check-title">{{ t.checkRulesTitle }}</h3>
 
-		<p v-if="!hasRules" class="notice">{{ t.checkNoRules(detection.profile ?? kindLabel(detection)) }}</p>
+		<p v-if="rules.status === 'none'" class="notice">{{ t.checkNoRules(detection.profile ?? kindLabel(detection)) }}</p>
 
-		<p v-else-if="state.status === 'running'" class="status" role="status">{{ t.checkRunning }}</p>
+		<p v-else-if="rules.status === 'running' || rules.status === 'waiting'" class="status" role="status">{{ t.checkRunning }}</p>
 
-		<p v-else-if="state.status === 'failed'" class="notice notice-error" role="alert">{{ t.checkFailed }}</p>
+		<p v-else-if="rules.status === 'failed'" class="notice notice-error" role="alert">{{ t.checkFailed }}</p>
 
 		<template v-else-if="report">
 			<div

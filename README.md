@@ -43,6 +43,8 @@ What it does today:
   order agreement, order change, order cancellation, despatch advice, catalogue and the responses
   to catalogue and invoice
 - checks an Order-X order against the schema and the rules of its profile
+- starts the check by itself when a file is opened and states the number of errors and warnings
+  on the tab of the check, "Prüfung (2)"
 - recalculates every invoice itself, to the cent and apart from the rules: each line from quantity
   and price, the sums, the VAT of each rate and the totals. The rules of EN 16931 allow some of
   these a difference of just under one currency unit and have no rule for a single line

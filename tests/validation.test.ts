@@ -6,7 +6,7 @@ import { detect, type Detection } from '../src/core/detect.ts'
 import { createDomFacade, inBucket } from '../src/core/validation/dom-facade.ts'
 import { engine } from '../src/core/validation/engine.ts'
 import { describeLocation, validate } from '../src/core/validation/evaluate.ts'
-import { validateDocument } from '../src/core/validation/index.ts'
+import { Cancelled, validateDocument } from '../src/core/validation/index.ts'
 import { readConfiguration, scenarioOf } from '../src/core/validation/levels.ts'
 import { useKeys } from '../src/core/validation/keys.ts'
 import { useGivenDocuments, useWrittenLists } from '../src/core/validation/lookups.ts'
@@ -14,7 +14,7 @@ import { dayExists, exactly, exactSum, repairNumbers } from '../src/core/validat
 import { applicableRuleSets, applicableSchemas } from '../src/core/validation/rule-sets.ts'
 import { compileRules, contextToSelections, prepare } from '../src/core/validation/schematron.ts'
 import { parseXml } from '../src/core/xml.ts'
-import { groupFindings, summarize } from '../src/view/validation-view.ts'
+import { countForTab, groupFindings, summarize } from '../src/view/validation-view.ts'
 import { loadLevelsFromDisk, loadRulesFromDisk, sourcesFromDisk } from '../tools/node-rules.ts'
 import { catalogue, orderCancellation, orderResponse } from './helpers/family.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from './helpers/invoices.ts'
@@ -578,6 +578,14 @@ describe('the published rules', { timeout: 120_000 }, () => {
 		const report = await run(wrongIban)
 		expect(report.unevaluated).toEqual([])
 		expect(report.findings.map((finding) => [finding.id, finding.severity])).toEqual([['BR-DE-19', 'warning']])
+	})
+
+	it('stop when the check is called off, as when the document is closed', async () => {
+		const document = parse(pairedUblInvoice)
+		const bytes = new TextEncoder().encode(pairedUblInvoice)
+		await expect(validateDocument(document, detect(document), bytes, sourcesFromDisk, { cancelled: true })).rejects.toBeInstanceOf(Cancelled)
+		// and not called off, it runs through
+		expect((await validateDocument(document, detect(document), bytes, sourcesFromDisk, { cancelled: false })).ruleSets).toHaveLength(2)
 	})
 
 	it('give no report for a document they do not apply to', async () => {
@@ -1157,6 +1165,23 @@ describe('the view of a report', () => {
 			['W-1', 'warning', ['/a/b[1]', '/a/b[2]']],
 			['N-1', 'information', ['/a']],
 		])
+	})
+
+	it('gives the tab of the check one number: errors and warnings together, each rule once, notes left out', () => {
+		const report = {
+			schemas: [{ id: 'ubl-2.1' as const, title: 'UBL 2.1', findings: [{ line: 1, message: 'a' }, { line: 2, message: 'b' }] }],
+			ruleSets: [],
+			findings,
+			unevaluated: [],
+			levels: null,
+		}
+		// 2 breaches of the schema, 2 rules broken as errors, 1 as a warning; the note does not count
+		expect(countForTab(0, 0, report)).toBe(5)
+		// and what the viewer found itself: 1 amount that does not follow, 3 remarks
+		expect(countForTab(1, 3, report)).toBe(9)
+		// a document without schema and rules
+		expect(countForTab(1, 3, null)).toBe(4)
+		expect(countForTab(0, 0, null)).toBe(0)
 	})
 
 	it('counts rules, not places', () => {

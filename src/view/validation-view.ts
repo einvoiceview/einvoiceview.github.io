@@ -5,7 +5,7 @@
 // with every place where that rule failed. The rules of Order-X and of ZUGFeRD 1.0 have no
 // numbers; there a rule is known by its wording.
 
-import type { Finding, Severity } from '../core/validation/index.ts'
+import type { Finding, Severity, ValidationReport } from '../core/validation/index.ts'
 
 export interface FindingGroup {
 	id: string
@@ -30,6 +30,21 @@ export function groupFindings(findings: Finding[]): FindingGroup[] {
 	return [...groups.values()].sort(
 		(a, b) => ORDER[a.severity] - ORDER[b.severity] || a.id.localeCompare(b.id) || a.message.localeCompare(b.message),
 	)
+}
+
+/**
+ * The number beside the name of the check's tab: errors and warnings together. It adds up what
+ * the tab itself lists: every amount that does not follow from the others, every remark on an
+ * identifier or a date, every breach of a schema, and every rule that is broken as an error or as
+ * a warning. A rule broken in ten places counts once, as in the tab; a note does not count.
+ *
+ * @param report  The check against schema and rules, or null where none applies.
+ */
+export function countForTab(differences: number, remarks: number, report: ValidationReport | null): number {
+	if (!report) return differences + remarks
+	const counts = summarize(report.findings)
+	const schema = report.schemas.reduce((sum, entry) => sum + entry.findings.length, 0)
+	return differences + remarks + schema + counts.fatal + counts.warning
 }
 
 /** How many rules failed, by severity. A rule that failed in ten places counts once. */

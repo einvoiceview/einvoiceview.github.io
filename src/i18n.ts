@@ -66,6 +66,11 @@ export interface Messages {
 	viewOutline: string
 	viewSource: string
 	viewCheck: string
+	/** The name of the check's tab once the number of errors and warnings is known, and while it is not. */
+	viewCheckCount(count: number): string
+	viewCheckRunning: string
+	/** What the number beside the tab's name says, in words. */
+	viewCheckCountTitle(count: number): string
 	checkRunning: string
 	checkFailed: string
 	checkClean: string
@@ -184,6 +189,10 @@ const de: Messages = {
 	viewOutline: 'Gliederung',
 	viewSource: 'XML',
 	viewCheck: 'Prüfung',
+	viewCheckCount: (count) => 'Prüfung (' + count + ')',
+	viewCheckRunning: 'Prüfung (…)',
+	viewCheckCountTitle: (count) =>
+		count === 0 ? 'Keine Fehler und keine Warnungen' : count === 1 ? '1 Fehler oder Warnung' : count + ' Fehler und Warnungen',
 	checkRunning: 'Die Regeln werden geprüft. Das dauert einen Moment.',
 	checkFailed: 'Die Prüfung konnte nicht ausgeführt werden.',
 	checkClean: 'Kein Verstoß gegen die geprüften Regeln gefunden.',
@@ -338,6 +347,9 @@ const en: Messages = {
 	viewOutline: 'Outline',
 	viewSource: 'XML',
 	viewCheck: 'Check',
+	viewCheckCount: (count) => 'Check (' + count + ')',
+	viewCheckRunning: 'Check (…)',
+	viewCheckCountTitle: (count) => (count === 0 ? 'No errors and no warnings' : count === 1 ? '1 error or warning' : count + ' errors and warnings'),
 	checkRunning: 'Checking the rules. This takes a moment.',
 	checkFailed: 'The check could not be run.',
 	checkClean: 'No violation of the checked rules found.',
