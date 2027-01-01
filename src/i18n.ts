@@ -84,6 +84,9 @@ export interface Messages {
 	checkUnevaluated: string
 	checkLevels(product: string, release: string, scenario: string): string
 	checkPublishedAs(severity: string): string
+	checkRuleLink(publisher: string, forUbl: boolean): string
+	checkRuleSetLink: string
+	checkLinksNote(publisher: string, forUbl: boolean): string
 	severity: Record<Severity, string>
 	expandAll: string
 	collapseAll: string
@@ -222,6 +225,13 @@ const de: Messages = {
 		scenario +
 		'“.',
 	checkPublishedAs: (severity) => 'laut Regeldatei: ' + severity,
+	checkRuleLink: (publisher, forUbl) => 'Beschreibung dieser Regel bei ' + publisher + (forUbl ? ' (dort mit den Stellen in UBL)' : ''),
+	checkRuleSetLink: 'Unterlagen des Herausgebers zu diesen Regeln',
+	checkLinksNote: (publisher, forUbl) =>
+		'Die Nummer einer Regel führt zu ihrer Beschreibung bei ' +
+		publisher +
+		' (docs.peppol.eu), wo es dort eine Seite für sie gibt.' +
+		(forUbl ? ' Die Seiten dort beschreiben die Regeln für UBL: Die Regel ist dieselbe, die genannten Stellen sind die von UBL.' : ''),
 	severity: { fatal: 'Fehler', warning: 'Warnung', information: 'Hinweis' },
 	expandAll: 'Alles aufklappen',
 	collapseAll: 'Alles zuklappen',
@@ -379,6 +389,13 @@ const en: Messages = {
 		scenario +
 		'".',
 	checkPublishedAs: (severity) => 'in the rule file: ' + severity,
+	checkRuleLink: (publisher, forUbl) => 'This rule as ' + publisher + ' describes it' + (forUbl ? ' (with the places in UBL)' : ''),
+	checkRuleSetLink: "The publisher's documentation of these rules",
+	checkLinksNote: (publisher, forUbl) =>
+		'The number of a rule leads to its description by ' +
+		publisher +
+		' (docs.peppol.eu), where there is a page for it.' +
+		(forUbl ? ' The pages there describe the rules for UBL: the rule is the same, the places named are those of UBL.' : ''),
 	severity: { fatal: 'Error', warning: 'Warning', information: 'Note' },
 	expandAll: 'Expand all',
 	collapseAll: 'Collapse all',

@@ -38,6 +38,8 @@ const schemaFindings = computed(() => brokenSchemas.value.reduce((sum, schema) =
 // a breach of the schema is an error like a broken rule
 const errors = computed(() => counts.value.fatal + schemaFindings.value)
 const clean = computed(() => groups.value.length === 0 && schemaFindings.value === 0)
+// the rules whose number leads to a page of their publisher, for the line that says so
+const links = computed(() => groups.value.flatMap((group) => (group.link ? [group.link] : [])))
 </script>
 
 <template>
@@ -119,7 +121,10 @@ const clean = computed(() => groups.value.length === 0 && schemaFindings.value =
 					{{ t.checkAgainst }}
 					<template v-for="schema in report.schemas" :key="schema.id">{{ t.checkSchema(schema.title) }}; </template>
 					<template v-for="(set, index) in report.ruleSets" :key="set.id">
-						<template v-if="index > 0">; </template>{{ t.checkRuleSet(set.title, set.version, set.checks) }}
+						<template v-if="index > 0">; </template
+						><a :href="set.documentation" target="_blank" rel="noopener noreferrer" :title="t.checkRuleSetLink">{{
+							t.checkRuleSet(set.title, set.version, set.checks)
+						}}</a>
 					</template>.
 				</p>
 				<p v-if="report.levels" class="check-scope check-levels">
@@ -145,7 +150,16 @@ const clean = computed(() => groups.value.length === 0 && schemaFindings.value =
 				<li v-for="group in groups" :key="`${group.ruleSet} ${group.id || group.message}`" class="finding" :class="`finding-${group.severity}`">
 					<p class="finding-head">
 						<span class="finding-severity">{{ t.severity[group.severity] }}</span>
-						<span v-if="group.id" class="finding-id">{{ group.id }}</span>
+						<a
+							v-if="group.id && group.link"
+							class="finding-id"
+							:href="group.link.url"
+							target="_blank"
+							rel="noopener noreferrer"
+							:title="t.checkRuleLink(group.link.publisher, group.link.forUbl)"
+							>{{ group.id }}</a
+						>
+						<span v-else-if="group.id" class="finding-id">{{ group.id }}</span>
 						<span v-if="group.publishedSeverity" class="finding-published">
 							{{ t.checkPublishedAs(t.severity[group.publishedSeverity]) }}
 						</span>
@@ -161,6 +175,9 @@ const clean = computed(() => groups.value.length === 0 && schemaFindings.value =
 					</ul>
 				</li>
 			</ul>
+			<p v-if="links.length > 0" class="check-scope check-links">
+				{{ t.checkLinksNote(links[0]!.publisher, links.some((link) => link.forUbl)) }}
+			</p>
 
 			<section v-if="report.unevaluated.length > 0" class="check-unevaluated">
 				<p>{{ t.checkUnevaluated }}</p>

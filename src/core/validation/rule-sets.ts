@@ -45,6 +45,20 @@ export interface RuleSetInfo {
 	title: string
 	/** The version of the rule files, as their publisher numbers it. */
 	version: string
+	/** Where the publisher of the rules documents them. */
+	documentation: string
+}
+
+// The pages on which the publishers document their rules. The rule files of EN 16931 are CEN's,
+// published in a repository of the European Commission; XRechnung is KoSIT's, ZUGFeRD and Order-X
+// are FeRD's (with FNFE, as Factur-X), Peppol's are OpenPeppol's. Each was opened on 01.01.2027.
+const DOCUMENTATION = {
+	en16931: 'https://github.com/ConnectingEurope/eInvoicing-EN16931',
+	xrechnung: 'https://xeinkauf.de/xrechnung/',
+	zugferd: 'https://www.ferd-net.de/standards/zugferd',
+	orderx: 'https://www.ferd-net.de/standards/order-x',
+	peppolBilling: 'https://docs.peppol.eu/poacc/billing/3.0/',
+	peppol: 'https://docs.peppol.eu/poacc/upgrade-3/',
 }
 
 const FACTURX_TITLES: Record<FacturXId, string> = {
@@ -107,18 +121,22 @@ export const SCHEMAS: Record<SchemaId, { id: SchemaId; title: string }> = {
 
 // The rule files are in /rules, with their origin and licenses in /rules/README.md.
 export const RULE_SETS: Record<RuleSetId, RuleSetInfo> = {
-	'en16931-ubl': { id: 'en16931-ubl', title: 'EN 16931', version: '1.3.17.1' },
-	'en16931-cii': { id: 'en16931-cii', title: 'EN 16931', version: '1.3.17.1' },
-	'xrechnung-ubl': { id: 'xrechnung-ubl', title: 'XRechnung 3.0', version: '2.6.0' },
-	'xrechnung-cii': { id: 'xrechnung-cii', title: 'XRechnung 3.0', version: '2.6.0' },
-	...each(FACTURX_IDS, (id) => ({ id, title: FACTURX_TITLES[id], version: FACTURX_VERSION })),
-	'peppol-billing': { id: 'peppol-billing', title: 'Peppol BIS Billing 3.0', version: PEPPOL_BILLING_VERSION },
-	...(Object.fromEntries(Object.values(PEPPOL_TRANSACTIONS).map((entry) => [entry.id, { ...entry, version: PEPPOL_VERSION }])) as Record<
-		Exclude<PeppolId, 'peppol-billing'>,
-		RuleSetInfo
-	>),
-	...each(ORDERX_IDS, (id) => ({ id, title: ORDERX_TITLES[id], version: ORDERX_VERSION })),
-	'zugferd-1': { id: 'zugferd-1', title: 'ZUGFeRD 1.0', version: '1.0' },
+	'en16931-ubl': { id: 'en16931-ubl', title: 'EN 16931', version: '1.3.17.1', documentation: DOCUMENTATION.en16931 },
+	'en16931-cii': { id: 'en16931-cii', title: 'EN 16931', version: '1.3.17.1', documentation: DOCUMENTATION.en16931 },
+	'xrechnung-ubl': { id: 'xrechnung-ubl', title: 'XRechnung 3.0', version: '2.6.0', documentation: DOCUMENTATION.xrechnung },
+	'xrechnung-cii': { id: 'xrechnung-cii', title: 'XRechnung 3.0', version: '2.6.0', documentation: DOCUMENTATION.xrechnung },
+	...each(FACTURX_IDS, (id) => ({ id, title: FACTURX_TITLES[id], version: FACTURX_VERSION, documentation: DOCUMENTATION.zugferd })),
+	'peppol-billing': {
+		id: 'peppol-billing',
+		title: 'Peppol BIS Billing 3.0',
+		version: PEPPOL_BILLING_VERSION,
+		documentation: DOCUMENTATION.peppolBilling,
+	},
+	...(Object.fromEntries(
+		Object.values(PEPPOL_TRANSACTIONS).map((entry) => [entry.id, { ...entry, version: PEPPOL_VERSION, documentation: DOCUMENTATION.peppol }]),
+	) as Record<Exclude<PeppolId, 'peppol-billing'>, RuleSetInfo>),
+	...each(ORDERX_IDS, (id) => ({ id, title: ORDERX_TITLES[id], version: ORDERX_VERSION, documentation: DOCUMENTATION.orderx })),
+	'zugferd-1': { id: 'zugferd-1', title: 'ZUGFeRD 1.0', version: '1.0', documentation: DOCUMENTATION.zugferd },
 }
 
 const EN16931 = 'urn:cen.eu:en16931:2017'

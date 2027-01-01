@@ -45,6 +45,9 @@ What it does today:
 - checks an Order-X order against the schema and the rules of its profile
 - starts the check by itself when a file is opened and states the number of errors and warnings
   on the tab of the check, "Prüfung (2)"
+- links the number of a broken rule to the page its publisher has for it, where there is one
+  (OpenPeppol, for the rules of Peppol and for those of EN 16931), and the name of each rule set to
+  its publisher's documentation
 - recalculates every invoice itself, to the cent and apart from the rules: each line from quantity
   and price, the sums, the VAT of each rate and the totals. The rules of EN 16931 allow some of
   these a difference of just under one currency unit and have no rule for a single line
@@ -96,6 +99,11 @@ unit tests of EN 16931 and of Peppol, whole sample documents and damaged copies 
 to report the same rules as failed. SaxonJS is not open source and is not part of the site; it is a development
 dependency for this one tool. The head of `tools/reference.ts` says where each of these comes
 from; a rule set whose reference is not named is left out. Run it whenever the rule files, the evaluator or fontoxpath change.
+
+`npm run rule-links` reads from OpenPeppol's documentation (docs.peppol.eu) which rules have a page
+of their own and writes `src/core/validation/rule-links.data.ts`, so that the viewer links no rule
+without a page. With `-- --check` it says whether that file is still what the site lists. Run it
+when rule files are replaced.
 
 In Visual Studio, open `einvoiceview.slnx`. Build runs the type check, Start runs the development
 server.

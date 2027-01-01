@@ -6,6 +6,7 @@
 // numbers; there a rule is known by its wording.
 
 import type { Finding, Severity, ValidationReport } from '../core/validation/index.ts'
+import { ruleLink, type RuleLink } from '../core/validation/rule-links.ts'
 
 export interface FindingGroup {
 	id: string
@@ -15,6 +16,8 @@ export interface FindingGroup {
 	message: string
 	ruleSet: string
 	locations: string[]
+	/** The page on which the publisher describes the rule, where there is one. */
+	link?: RuleLink
 }
 
 const ORDER: Record<Severity, number> = { fatal: 0, warning: 1, information: 2 }
@@ -25,7 +28,7 @@ export function groupFindings(findings: Finding[]): FindingGroup[] {
 		const key = `${finding.ruleSet} ${finding.id || finding.message}`
 		const group = groups.get(key)
 		if (group) group.locations.push(finding.location)
-		else groups.set(key, { ...finding, locations: [finding.location] })
+		else groups.set(key, { ...finding, locations: [finding.location], link: ruleLink(finding.ruleSet, finding.id) })
 	}
 	return [...groups.values()].sort(
 		(a, b) => ORDER[a.severity] - ORDER[b.severity] || a.id.localeCompare(b.id) || a.message.localeCompare(b.message),

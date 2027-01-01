@@ -8,7 +8,7 @@ import { buildPdf } from '../tests/helpers/pdf.ts'
 import { catalogue, despatchAdvice, orderCancellation, orderResponse } from '../tests/helpers/family.ts'
 import { pairedCiiInvoice, pairedUblInvoice } from '../tests/helpers/invoices.ts'
 import { fullUblOrder, orderX } from '../tests/helpers/orders.ts'
-import { extendedInvoice, minimumInvoice } from '../tests/helpers/profiles.ts'
+import { en16931Invoice, extendedInvoice, minimumInvoice } from '../tests/helpers/profiles.ts'
 import { ciiInvoice, ublDocument, ublOrder, zugferd1Invoice } from '../tests/helpers/samples.ts'
 
 // Everything the browser complains about: script errors and refusals by the site's own policy.
@@ -169,6 +169,21 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await expect(page.locator('.finding-id')).toHaveText(['BR-CL-24', 'PEPPOL-EN16931-R001'])
 	await expect(page.locator('.rule-findings .finding').first()).toContainText('/Invoice/cac:AdditionalDocumentReference')
 
+	// the number of a rule leads to the page OpenPeppol has for it, in a new tab and without saying where from
+	const ruleLinks = page.locator('a.finding-id')
+	await expect(ruleLinks).toHaveText(['BR-CL-24', 'PEPPOL-EN16931-R001'])
+	await expect(ruleLinks.nth(0)).toHaveAttribute('href', 'https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/BR-CL-24/')
+	await expect(ruleLinks.nth(1)).toHaveAttribute('href', 'https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/PEPPOL-EN16931-R001/')
+	await expect(ruleLinks.nth(1)).toHaveAttribute('target', '_blank')
+	await expect(ruleLinks.nth(1)).toHaveAttribute('rel', 'noopener noreferrer')
+	await expect(ruleLinks.nth(1)).toHaveAttribute('title', 'Beschreibung dieser Regel bei OpenPeppol')
+	await expect(page.locator('.check-links')).toHaveText(
+		'Die Nummer einer Regel führt zu ihrer Beschreibung bei OpenPeppol (docs.peppol.eu), wo es dort eine Seite für sie gibt.',
+	)
+	// and the name of a rule set to the documentation of its publisher
+	await expect(summary.getByRole('link', { name: /^XRechnung 3\.0/ })).toHaveAttribute('href', 'https://xeinkauf.de/xrechnung/')
+	await expect(summary.getByRole('link', { name: /^EN 16931/ })).toHaveAttribute('href', 'https://github.com/ConnectingEurope/eInvoicing-EN16931')
+
 	// coming back to the tab shows the same result without checking again
 	await page.getByRole('tab', { name: 'Beleg' }).click()
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
@@ -192,6 +207,8 @@ test('an invoice can be checked against the published rules', async ({ page }) =
 	await expect(summary.locator('.check-scope').first()).toHaveText('Geprüft gegen XML-Schema UBL 2.1; Peppol BIS 3 Order, Regeln 3.0.17 (330 Prüfungen).')
 	await expect(page.locator('.finding-id')).toHaveText(['PEPPOL-T01-B07204', 'PEPPOL-T01-B21702'])
 	await expect(page.locator('.rule-findings .finding').first()).toContainText('/Order/cac:SellerSupplierParty/cac:Party/cac:PartyTaxScheme')
+	await expect(page.locator('a.finding-id').first()).toHaveAttribute('href', 'https://docs.peppol.eu/poacc/upgrade-3/rules/PEPPOL-T01-B07204/')
+	await expect(summary.getByRole('link')).toHaveAttribute('href', 'https://docs.peppol.eu/poacc/upgrade-3/')
 	await expect(page.locator('.validation .notice')).toHaveCount(0)
 	await expect(page.locator('.plausibility')).toHaveCount(0)
 
@@ -232,6 +249,20 @@ test('a ZUGFeRD invoice is checked against the schema and the rules of its profi
 	await page.getByRole('tab', { name: 'Prüfung' }).click()
 	await expect(summary).toContainText('2 Fehler', { timeout: 30_000 })
 	await expect(page.locator('.finding-id')).toHaveText(['BR-FXEXT-CO-15', 'BR-FXEXT-CO-16'])
+	// Factur-X has no pages for its own rules: their numbers are no links, the name of the rule set is one
+	await expect(page.locator('a.finding-id')).toHaveCount(0)
+	await expect(page.locator('.check-links')).toHaveCount(0)
+	await expect(summary.getByRole('link', { name: /EXTENDED/ })).toHaveAttribute('href', 'https://www.ferd-net.de/standards/zugferd')
+
+	// the same mistake in the profile EN 16931 breaks two rules of the standard. OpenPeppol describes
+	// them for UBL, this invoice is a Cross Industry Invoice: the link says so, and the line below
+	const wrongStandard = en16931Invoice.replace('<ram:GrandTotalAmount>226.10', '<ram:GrandTotalAmount>227.10')
+	await page.locator('input[type=file]').setInputFiles(xmlFile('standard-falsch.xml', wrongStandard))
+	await page.getByRole('tab', { name: 'Prüfung' }).click()
+	await expect(page.locator('a.finding-id')).toHaveText(['BR-CO-15', 'BR-CO-16'], { timeout: 30_000 })
+	await expect(page.locator('a.finding-id').first()).toHaveAttribute('href', 'https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/BR-CO-15/')
+	await expect(page.locator('a.finding-id').first()).toHaveAttribute('title', 'Beschreibung dieser Regel bei OpenPeppol (dort mit den Stellen in UBL)')
+	await expect(page.locator('.check-links')).toContainText('Die Seiten dort beschreiben die Regeln für UBL')
 
 	// a currency that is in no list: the rules look it up in the code list of the profile
 	const wrongCurrency = minimumInvoice.replace('<ram:InvoiceCurrencyCode>EUR', '<ram:InvoiceCurrencyCode>EUX')

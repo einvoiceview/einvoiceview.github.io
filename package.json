@@ -15,7 +15,8 @@
         "check": "npm run type-check && npm run test",
         "survey": "node tools/survey.ts",
         "compare": "node tools/compare.ts",
-        "reference": "node tools/reference.ts"
+        "reference": "node tools/reference.ts",
+        "rule-links": "node tools/rule-links.ts"
     },
     "dependencies": {
         "fontoxpath": "^3.34.0",
